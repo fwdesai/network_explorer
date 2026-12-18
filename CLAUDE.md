@@ -50,8 +50,8 @@ Data flows one way:
   - `discovery.py`: validation plus a bounded job runner.
 - **`api.py`, `security.py`, `main.py`**: routes under `/api`, Host/Origin/content-type guards, structured `{"error": {...}}` responses, and SPA static serving from `frontend/dist`.
 - **Frontend** (`frontend/src`):
-  - `store.ts` (zustand) holds the latest `StateBundle`, the selection, and UI-only layout state (`layoutCache`, `draggedPositions`, `viewport`).
-  - `lib/layout.ts` assigns stable positions once.
+  - `store.ts` (zustand) holds the latest `StateBundle`, the selection, and UI-only layout state (`layoutSlots`, `draggedPositions`, `viewport`).
+  - `lib/layout.ts` works in two steps. `assignSlots` gives each node a stable slot (interface band, gateway row, device-grid cell), cached in the store so refreshes never reorder the map. `placeNodes` turns slots into coordinates from each box's real size. `NetworkMap`'s `NodeMeasurer` renders off-screen copies of the boxes and measures them before paint, so tall boxes (long IPv6 labels, wrapped badges) push their neighbors away instead of overlapping them. Anything that changes a box's size belongs in `NodeBox`, which both the map and the measurer render.
   - `lib/highlights.ts` derives routing-table and graph highlights from the selection.
   - `hooks/useLiveState.ts` handles the initial `GET /api/state` plus the WebSocket with reconnect.
 

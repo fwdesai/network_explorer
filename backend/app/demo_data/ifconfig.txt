@@ -1,0 +1,57 @@
+lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384 index 1
+	options=1203<RXCSUM,TXCSUM,TXSTATUS,SW_TIMESTAMP>
+	inet 127.0.0.1 netmask 0xff000000
+	inet6 ::1 prefixlen 128 
+	inet6 fe80::1%lo0 prefixlen 64 scopeid 0x1 
+	nd6 options=201<PERFORMNUD,DAD>
+	generation id: 1
+	link quality: 100 (good)
+gif0: flags=8010<POINTOPOINT,MULTICAST> mtu 1280 index 2
+	generation id: 2
+stf0: flags=0<> mtu 1280 index 3
+	generation id: 3
+en8: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500 index 6
+	options=6467<RXCSUM,TXCSUM,VLAN_MTU,TSO4,TSO6,CHANNEL_IO,PARTIAL_CSUM,ZEROINVERT_CSUM>
+	ether 00:00:5e:00:53:08
+	nd6 options=201<PERFORMNUD,DAD>
+	media: autoselect (none)
+	status: inactive
+	generation id: 6
+	type: USB Ethernet
+en7: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500 index 9
+	options=6460<TSO4,TSO6,CHANNEL_IO,PARTIAL_CSUM,ZEROINVERT_CSUM>
+	ether 02:4e:58:00:00:07
+	inet6 fe80::4e:58ff:fe00:7%en7 prefixlen 64 secured scopeid 0x9 
+	inet 192.0.2.10 netmask 0xffffff00 broadcast 192.0.2.255
+	inet6 2001:db8:10::10 prefixlen 64 autoconf secured 
+	inet6 2001:db8:10::a1b2 prefixlen 64 autoconf temporary 
+	nd6 options=201<PERFORMNUD,DAD>
+	media: autoselect
+	status: active
+	generation id: 9
+	type: Wi-Fi
+	link quality: 100 (good)
+bridge0: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500 index 10
+	options=63<RXCSUM,TXCSUM,TSO4,TSO6>
+	ether 02:4e:58:00:00:b0
+	Configuration:
+		id 0:0:0:0:0:0 priority 0 hellotime 0 fwddelay 0
+		maxage 0 holdcnt 0 proto stp maxaddr 100 timeout 1200
+	nd6 options=201<PERFORMNUD,DAD>
+	media: <unknown type>
+	status: inactive
+	generation id: 10
+awdl0: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500 index 11
+	options=6460<TSO4,TSO6,CHANNEL_IO,PARTIAL_CSUM,ZEROINVERT_CSUM>
+	ether 02:4e:58:00:00:a0
+	inet6 fe80::4e:58ff:fe00:a0%awdl0 prefixlen 64 scopeid 0xb 
+	nd6 options=201<PERFORMNUD,DAD>
+	media: autoselect
+	status: active
+	generation id: 11
+	type: Wi-Fi
+utun3: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1380 index 15
+	inet 198.51.100.10 --> 198.51.100.1 netmask 0xffffff00
+	inet6 fe80::c0de:1%utun3 prefixlen 64 scopeid 0xf 
+	nd6 options=201<PERFORMNUD,DAD>
+	generation id: 15

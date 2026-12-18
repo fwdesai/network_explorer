@@ -1,0 +1,4 @@
+<dictionary> {
+  InterfaceType : WiFi
+  LinkStatusActive : FALSE
+}

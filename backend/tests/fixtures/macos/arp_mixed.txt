@@ -1,0 +1,10 @@
+? (10.20.30.1) at 0:0:5e:0:53:1 on en0 ifscope [ethernet]
+router.example (10.20.30.2) at 0:0:5e:0:53:2 on en0 ifscope [ethernet]
+? (10.20.30.40) at (incomplete) on en0 ifscope [ethernet]
+? (10.20.30.41) at 2:0:5e:0:53:41 on en0 ifscope permanent [ethernet]
+? (10.20.30.42) at 2:0:5e:0:53:42 on en0 ifscope published [ethernet]
+? (10.20.30.255) at ff:ff:ff:ff:ff:ff on en0 ifscope [ethernet]
+? (224.0.0.251) at 1:0:5e:0:0:fb on en0 ifscope permanent [ethernet]
+? (999.1.1.1) at 0:0:5e:0:53:9 on en0 ifscope [ethernet]
+? (10.20.30.43) at zz:zz:zz:zz:zz:zz on en0 ifscope [ethernet]
+nonsense line

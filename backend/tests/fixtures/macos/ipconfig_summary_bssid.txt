@@ -1,0 +1,6 @@
+<dictionary> {
+  BSSID : 2:0:5e:0:53:ap
+  InterfaceType : WiFi
+  LinkStatusActive : TRUE
+  SSID : DemoNet
+}

@@ -1,0 +1,15 @@
+
+Hardware Port: Wi-Fi
+Device: en7
+Ethernet Address: 00:00:5e:00:53:07
+
+Hardware Port: USB 10/100/1000 LAN
+Device: en8
+Ethernet Address: 00:00:5e:00:53:08
+
+Hardware Port: Thunderbolt Bridge
+Device: bridge0
+Ethernet Address: 02:4e:58:00:00:b0
+
+VLAN Configurations
+===================

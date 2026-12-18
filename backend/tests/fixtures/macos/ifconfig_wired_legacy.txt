@@ -1,0 +1,34 @@
+lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384
+	options=1203<RXCSUM,TXCSUM,TXSTATUS,SW_TIMESTAMP>
+	inet 127.0.0.1 netmask 0xff000000 
+	inet6 ::1 prefixlen 128 
+	inet6 fe80::1%lo0 prefixlen 64 scopeid 0x1 
+	nd6 options=201<PERFORMNUD,DAD>
+gif0: flags=8010<POINTOPOINT,MULTICAST> mtu 1280
+stf0: flags=0<> mtu 1280
+en0: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
+	options=50b<RXCSUM,TXCSUM,VLAN_HWTAGGING,AV,CHANNEL_IO>
+	ether 00:00:5e:00:53:10 
+	inet6 fe80::200:5eff:fe00:5310%en0 prefixlen 64 secured scopeid 0x4 
+	inet 10.20.30.5 netmask 255.255.255.0 broadcast 10.20.30.255
+	inet 10.20.30.6 netmask 0xffffff00 broadcast 10.20.30.255
+	inet6 2001:db8:30::5 prefixlen 64 autoconf secured 
+	inet6 2001:db8:30::abcd prefixlen 64 deprecated autoconf temporary 
+	nd6 options=201<PERFORMNUD,DAD>
+	media: autoselect (1000baseT <full-duplex>)
+	status: active
+en1: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
+	options=400<CHANNEL_IO>
+	ether 2:0:5e:0:53:11 
+	nd6 options=201<PERFORMNUD,DAD>
+	media: autoselect (<unknown type>)
+	status: inactive
+utun2: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1400
+	inet 172.16.5.2 --> 172.16.5.1 netmask 0xffffffff 
+	inet6 fe80::abcd:1%utun2 prefixlen 64 scopeid 0x10 
+	nd6 options=201<PERFORMNUD,DAD>
+ipsec0: flags=8011<UP,POINTOPOINT,MULTICAST> mtu 1280
+	inet 172.16.9.9 --> 172.16.9.9 netmask 0xffff0000
+	inet not-an-address netmask 0xffffff00
+	inet 172.16.9.10 netmask 0xff00ff00
+this header line is malformed

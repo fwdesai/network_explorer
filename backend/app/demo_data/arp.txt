@@ -1,0 +1,6 @@
+? (192.0.2.1) at 2:0:5e:10:0:1 on en7 ifscope [ethernet]
+? (192.0.2.20) at 2:0:5e:10:0:20 on en7 ifscope [ethernet]
+? (192.0.2.21) at 2:0:5e:10:0:21 on en7 ifscope [ethernet]
+? (192.0.2.33) at (incomplete) on en7 ifscope [ethernet]
+? (192.0.2.255) at ff:ff:ff:ff:ff:ff on en7 ifscope [ethernet]
+? (224.0.0.251) at 1:0:5e:0:0:fb on en7 ifscope permanent [ethernet]

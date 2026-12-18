@@ -1,0 +1,18 @@
+
+Hardware Port: Ethernet
+Device: en0
+Ethernet Address: 00:00:5e:00:53:10
+
+Hardware Port: Bluetooth PAN
+Device: en5
+Ethernet Address: N/A
+
+Hardware Port: Wi-Fi
+Device: en1
+Ethernet Address: 00:00:5e:00:53:21
+
+VLAN Configurations
+===================
+VLAN User Defined Name: Office
+Parent Device: en0
+Device (VLAN): vlan0

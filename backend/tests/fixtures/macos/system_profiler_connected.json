@@ -1,0 +1,27 @@
+{
+  "SPAirPortDataType" : [
+    {
+      "spairport_airport_interfaces" : [
+        {
+          "_name" : "en3",
+          "spairport_airport_other_local_wireless_networks" : [
+            { "_name" : "NeighborNetwork", "spairport_signal_noise" : "-80 dBm / -90 dBm" }
+          ],
+          "spairport_current_network_information" : {
+            "_name" : "DemoNet",
+            "spairport_network_channel" : "149 (5GHz, 80MHz)",
+            "spairport_network_phymode" : "802.11ax",
+            "spairport_network_rate" : 864,
+            "spairport_security_mode" : "pairport_security_mode_wpa3_transition",
+            "spairport_signal_noise" : "-61 dBm / -94 dBm"
+          },
+          "spairport_status_information" : "spairport_status_connected"
+        },
+        {
+          "_name" : "awdl0",
+          "spairport_current_network_information" : { "spairport_network_type" : "spairport_network_type_station" }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+<dictionary> {
+  BSSID : <redacted>
+  IPv4 : <array> {
+    0 : <dictionary> {
+      ConfigMethod : DHCP
+      Router : 192.0.2.1
+    }
+  }
+  InterfaceType : WiFi
+  LinkStatusActive : TRUE
+  NetworkID : 00000000-0000-4000-8000-000000000000
+  SSID : DemoNet
+  Security : WPA3_SAE
+}

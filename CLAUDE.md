@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Network Explorer is a macOS network observability dashboard: a Python/FastAPI backend reads allowlisted macOS commands and serves a React + React Flow UI on `127.0.0.1`. `NETWORK_EXPLORER_SPEC.md` holds the product requirements: §16 is the definition of done, §18 lists what is out of scope. The GitHub repository is `fwdesai/network_explorer` (the spec still refers to its old name, `netowrk_explorer`).
+Network Explorer is a macOS network observability dashboard: a Python/FastAPI backend reads allowlisted macOS commands and serves a React + React Flow UI on `127.0.0.1`. `NETWORK_EXPLORER_SPEC.md` holds the product requirements: §16 is the definition of done, §18 lists what is out of scope. The GitHub repository is `fwdesai/network_explorer`.
 
 ## Commands
 

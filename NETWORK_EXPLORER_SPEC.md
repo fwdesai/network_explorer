@@ -1,14 +1,14 @@
 # Network Explorer — Implementation Specification
 
 > **Audience:** Coding agent implementing the project in GitHub.
-> **Repository:** `git@github.com:fwdesai/netowrk_explorer.git`
+> **Repository:** `git@github.com:fwdesai/network_explorer.git`
 > **Product name:** Network Explorer
 > **Platform:** macOS first; local backend + browser UI
 > **Status:** Implementation-ready specification, December 2026
 
 ## 0. Instructions to the coding agent
 
-Build the application described here **in the existing repository**. The repository spelling is intentionally preserved as supplied: `netowrk_explorer`, not `network_explorer`. Inspect the repository before changing files; preserve any useful existing contents. Do **not** assume the repository is empty, and do not require the original author's laptop, network, credentials, filesystem paths, MAC addresses, IP addresses, or SSID.
+Build the application described here **in the existing repository**. Inspect the repository before changing files; preserve any useful existing contents. Do **not** assume the repository is empty, and do not require the original author's laptop, network, credentials, filesystem paths, MAC addresses, IP addresses, or SSID.
 
 Prioritize an end-to-end **working, locally runnable macOS application** over speculative features. Implement the v1 acceptance criteria in section 16. When a macOS API is restricted, unavailable, or produces unexpected output, show an explicit *unavailable / permission required / unsupported* state; never fabricate live data. Keep the app useful when disconnected from Wi-Fi or when a VPN is active.
 
@@ -60,7 +60,7 @@ Use current stable versions compatible with the supported toolchain and **commit
 ## 4. Repository structure (suggested)
 
 ```text
-netowrk_explorer/
+network_explorer/
 ├── README.md
 ├── NETWORK_EXPLORER_SPEC.md       # This specification, checked into the repo
 ├── .gitignore
@@ -357,16 +357,16 @@ A mock collector is **required** so coding and CI can exercise the UI without pr
 **Document this exact primary quick start** (the agent should implement it, not merely write instructions):
 
 ```bash
-git clone git@github.com:fwdesai/netowrk_explorer.git
-cd netowrk_explorer
+git clone git@github.com:fwdesai/network_explorer.git
+cd network_explorer
 ./scripts/start.sh
 ```
 
 The command assumes Python 3.11+, Node.js LTS/npm, and Git are installed and that SSH access to the repository is configured. README must also offer HTTPS cloning for users without GitHub SSH setup:
 
 ```bash
-git clone https://github.com/fwdesai/netowrk_explorer.git
-cd netowrk_explorer
+git clone https://github.com/fwdesai/network_explorer.git
+cd network_explorer
 ./scripts/start.sh
 ```
 
@@ -469,4 +469,4 @@ Always verify API behavior and command formats on the supported macOS versions. 
 
 ---
 
-**Handoff instruction:** Implement v1 in `git@github.com:fwdesai/netowrk_explorer.git` from this spec. Build something a new Mac user can clone and run immediately after installing documented prerequisites. Keep all live network values discovered at runtime, mark uncertain information honestly, and make active discovery deliberate and local-only.
+**Handoff instruction:** Implement v1 in `git@github.com:fwdesai/network_explorer.git` from this spec. Build something a new Mac user can clone and run immediately after installing documented prerequisites. Keep all live network values discovered at runtime, mark uncertain information honestly, and make active discovery deliberate and local-only.

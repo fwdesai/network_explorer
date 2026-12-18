@@ -141,9 +141,9 @@ class Recorder:
     async def on_update(self, job):
         self.updates.append(job)
 
-    async def on_finished(self, job, interface_id):
-        self.finished.append((job, interface_id))
-        return {"10.20.30.1": "00:00:5e:00:53:01"}
+    async def on_finished(self, job, target, unchanged):
+        self.finished.append((job, target, unchanged))
+        return {"10.20.30.1": "00:00:5e:00:53:01"} if unchanged else {}
 
 
 def manager(snapshot, prober, recorder, **kwargs):
@@ -257,3 +257,143 @@ async def test_rate_limiter_caps_probe_rate():
     for _ in range(6):
         await limiter.acquire()
     assert time.monotonic() - start >= 0.095
+
+
+# --- review fixes: interface allow-list, stale data, network identity ------------------------
+
+FETH_IFCONFIG = """feth4021: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 2800 index 25
+\tether 02:00:5e:00:53:f1
+\tinet 10.20.40.5 netmask 0xffffff00 broadcast 10.20.40.255
+\tstatus: active
+"""
+
+
+def test_overlay_and_virtual_interfaces_are_not_eligible():
+    runner = runner_with(WIRED_VPN)
+    runner.overrides[("ifconfig", "-a", "-v")] += FETH_IFCONFIG
+    runner.overrides[("netstat", "-rnW", "-f", "inet")] += (
+        "10.20.40/24        link#25            UCS              feth4021      !\n"
+    )
+    snapshot = snapshot_from(runner)
+    feth = next(i for i in snapshot.interfaces if i.id == "feth4021")
+    assert feth.kind == "virtual"
+    with pytest.raises(DiscoveryError) as info:
+        validate_discovery_request(snapshot, "feth4021", "10.20.40.0/24", LIVE_POLICY)
+    assert info.value.code == "interface_ineligible" and "Wi-Fi and Ethernet" in info.value.message
+    response = eligible_subnets(snapshot, LIVE_POLICY, is_demo=False)
+    assert "feth4021" not in {s.interface_id for s in response.subnets}
+    assert any(n.interface_id == "feth4021" for n in response.ineligible)
+
+
+def test_stale_or_failing_collection_blocks_discovery(wired_snapshot):
+    from app.models import FeatureStatus
+
+    failing = FeatureStatus(
+        feature="interfaces",
+        label="Interfaces (ifconfig)",
+        state="failing",
+        last_attempt_at=None,
+        last_success_at=None,
+        interval_seconds=5,
+        error_kind="timeout",
+        message="timed out",
+    )
+    stale = wired_snapshot.model_copy(update={"collection": [failing]})
+    with pytest.raises(DiscoveryError) as info:
+        validate_discovery_request(stale, "en0", "10.20.30.0/24", LIVE_POLICY)
+    assert info.value.code == "stale_data" and info.value.status_code == 503
+    response = eligible_subnets(stale, LIVE_POLICY, is_demo=False)
+    assert response.subnets == [] and response.ineligible[0].interface_id == "*"
+
+
+def test_identity_change_rules(wired_snapshot):
+    import ipaddress
+
+    from app.discovery import NetworkIdentity, identity_change, network_identity
+
+    identity = network_identity(wired_snapshot, "en0", ipaddress.IPv4Network("10.20.30.0/24"))
+    assert identity.self_ips == ("10.20.30.5", "10.20.30.6") and identity.gateways == (
+        ("10.20.30.1", "00:00:5e:00:53:01"),
+    )
+    same = NetworkIdentity(identity.self_ips, identity.interface_mac, (("10.20.30.1", None),), None)
+    assert identity_change(identity, same) is None  # a value becoming unknown is not a change
+    assert identity_change(identity, NetworkIdentity(("10.20.30.7",), identity.interface_mac, identity.gateways, None))
+    moved_mac = NetworkIdentity(identity.self_ips, identity.interface_mac, (("10.20.30.1", "02:00:5e:00:53:99"),), None)
+    assert "gateway's MAC" in identity_change(identity, moved_mac)
+    assert "SSID" in identity_change(NetworkIdentity((), None, (), "Home"), NetworkIdentity((), None, (), "Cafe"))
+
+
+def _moved_within_same_subnet():
+    runner = runner_with(WIRED_VPN)
+    runner.overrides[("ifconfig", "-a", "-v")] = runner.overrides[("ifconfig", "-a", "-v")].replace(
+        "inet 10.20.30.5 netmask", "inet 10.20.30.7 netmask"
+    )
+    runner.overrides[("arp", "-an")] = runner.overrides[("arp", "-an")].replace("0:0:5e:0:53:1 on", "2:0:5e:0:53:99 on")
+    return snapshot_from(runner)
+
+
+@pytest.mark.anyio
+async def test_network_switch_with_same_subnet_cancels_job(wired_snapshot):
+    m, state = manager(wired_snapshot, FixtureProber(delay_seconds=0.05), Recorder(), concurrency=1)
+    started = await m.start("en0", "10.20.30.0/24")
+    await asyncio.sleep(0.1)
+    state["snapshot"] = _moved_within_same_subnet()
+    job = await wait_done(m, started.id)
+    assert job.state == "cancelled"
+    assert job.cancel_reason == "Network changed: this Mac's address on the subnet changed."
+
+
+@pytest.mark.anyio
+async def test_user_cancel_reason_is_kept(wired_snapshot):
+    m, state = manager(wired_snapshot, FixtureProber(delay_seconds=0.05), Recorder(), concurrency=1)
+    started = await m.start("en0", "10.20.30.0/24")
+    await asyncio.sleep(0.05)
+    state["snapshot"] = _moved_within_same_subnet()
+    job = await m.cancel(started.id)
+    await m.revalidate_active()
+    assert job.cancel_reason == "Cancelled by user."
+
+
+@pytest.mark.anyio
+async def test_refreshes_network_state_before_first_probe_and_during_the_job(wired_snapshot):
+    events: list[str] = []
+
+    class OrderedProber(FixtureProber):
+        def probe(self, ip, interface_id, timeout_ms):
+            events.append("probe")
+            return super().probe(ip, interface_id, timeout_ms)
+
+    async def refresh():
+        events.append("refresh")
+
+    recorder = Recorder()
+    m = DiscoveryManager(
+        prober=OrderedProber(delay_seconds=0.02),
+        policy=LIVE_POLICY,
+        snapshot_provider=lambda: wired_snapshot,
+        on_update=recorder.on_update,
+        on_finished=recorder.on_finished,
+        refresh=refresh,
+        concurrency=1,
+        rate_per_second=1000.0,
+        revalidate_seconds=0.03,
+        refresh_seconds=0.05,
+    )
+    started = await m.start("en0", "10.20.30.0/28")
+    job = await wait_done(m, started.id)
+    assert job.state == "completed"
+    assert events[0] == "refresh" and events.count("refresh") >= 2
+    assert recorder.finished[-1][2] is True  # same network: results may be attributed
+
+
+@pytest.mark.anyio
+async def test_results_flagged_unattributable_after_network_change(wired_snapshot):
+    recorder = Recorder()
+    m, state = manager(wired_snapshot, FixtureProber(delay_seconds=0.05), recorder, concurrency=1)
+    started = await m.start("en0", "10.20.30.0/24")
+    await asyncio.sleep(0.1)
+    state["snapshot"] = _moved_within_same_subnet()
+    job = await wait_done(m, started.id)
+    assert job.state == "cancelled"
+    assert recorder.finished[-1][2] is False
+    assert all(r.mac is None for r in job.results)

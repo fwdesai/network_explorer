@@ -34,7 +34,7 @@ from app.collectors.base import (
 from app.collectors.runner import DiagnosticsLog
 from app.config import Settings
 from app.devices import DeviceStore
-from app.discovery import DiscoveryManager, DiscoveryPolicy
+from app.discovery import DiscoveryManager, DiscoveryPolicy, ValidatedTarget, identity_change, network_identity
 from app.graph import build_graph
 from app.models import (
     SCHEMA_VERSION,
@@ -155,6 +155,11 @@ class NetworkStateService:
         self._freshness = Freshness(state="starting", last_success_at=None, message="Collecting the first snapshot…")
         self._fingerprint: str | None = None
         self._collect_lock = asyncio.Lock()
+        # Wi-Fi metadata (system_profiler) is slow, so it has its own lock and never blocks
+        # interface/route polling, manual refreshes or discovery.
+        self._wifi_lock = asyncio.Lock()
+        self._wifi_task: asyncio.Task | None = None
+        self._last_wifi_at = 0.0
         self._subscribers: set[asyncio.Queue[str]] = set()
         self._task: asyncio.Task | None = None
         self._wake = asyncio.Event()
@@ -174,6 +179,7 @@ class NetworkStateService:
             snapshot_provider=lambda: self._snapshot,
             on_update=self._on_discovery_update,
             on_finished=self._on_discovery_finished,
+            refresh=self._discovery_refresh,
             concurrency=settings.discovery_concurrency,
             rate_per_second=settings.discovery_rate_per_second,
             timeout_ms=settings.discovery_timeout_ms,
@@ -199,23 +205,26 @@ class NetworkStateService:
 
     async def stop(self) -> None:
         await self.discovery.shutdown()
-        if self._task is not None:
-            self._task.cancel()
-            try:
-                await self._task
-            except asyncio.CancelledError:
-                pass
+        for task in (self._task, self._wifi_task):
+            if task is not None and not task.done():
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
 
     async def _loop(self) -> None:
         while True:
             now = time.monotonic()
             due = {name for name, at in self._next_due.items() if at <= now}
-            if due:
+            if "wifi" in due:
+                self._start_wifi_collection()
+            if "core" in due or "neighbors" in due:
                 try:
-                    await self.collect(core="core" in due, neighbors="neighbors" in due, wifi="wifi" in due)
+                    await self.collect(core="core" in due, neighbors="neighbors" in due)
                 except Exception:
                     logger.exception("collection cycle failed")
-                    for name in due:
+                    for name in due - {"wifi"}:
                         self._next_due[name] = time.monotonic() + self.settings.poll_seconds
             timeout = max(0.2, min(self._next_due.values()) - time.monotonic())
             try:
@@ -227,32 +236,62 @@ class NetworkStateService:
     # -- collection ------------------------------------------------------------------------
 
     def _interval(self, seconds: float) -> float:
+        if self.discovery.is_active:
+            return seconds  # keep revalidation data current while probing
         if self._subscribers:
             self._last_viewer_at = time.monotonic()
             return seconds
         idle = time.monotonic() - self._last_viewer_at > IDLE_AFTER_SECONDS
         return seconds * IDLE_FACTOR if idle else seconds
 
+    def _address_fingerprint(self) -> tuple:
+        interfaces = (self._core.interfaces if self._core else None) or []
+        return tuple(sorted((i.name, tuple(sorted(a.ip for a in i.addresses))) for i in interfaces))
+
     async def collect(self, *, core: bool = False, neighbors: bool = False, wifi: bool = False) -> bool:
+        changed = False
+        if core or neighbors or not wifi:
+            async with self._collect_lock:
+                if core:
+                    before = self._address_fingerprint()
+                    result = await asyncio.to_thread(self.collector.collect_core)
+                    self._core = self._merge_core(self._core, result)
+                    self._record(result.features, result.collected_at)
+                    self._next_due["core"] = time.monotonic() + self._interval(self.settings.poll_seconds)
+                    if not neighbors and self._core.interfaces is not None and self._address_fingerprint() != before:
+                        neighbors = True  # addresses changed: cached neighbors may belong to the previous network
+                if neighbors:
+                    result = await asyncio.to_thread(self.collector.collect_neighbors)
+                    self._neighbors = result
+                    self._record(result.features, result.collected_at)
+                    self._next_due["neighbors"] = time.monotonic() + self._interval(self.settings.neighbor_poll_seconds)
+                changed = await self._rebuild()
+        if wifi:
+            changed = await self._collect_wifi() or changed
+        return changed
+
+    def _start_wifi_collection(self) -> None:
+        if self._wifi_task is not None and not self._wifi_task.done():
+            return
+        self._next_due["wifi"] = time.monotonic() + self._interval(self.settings.wifi_poll_seconds)
+        self._wifi_task = asyncio.create_task(self._collect_wifi_safely(), name="wifi-collector")
+
+    async def _collect_wifi_safely(self) -> None:
+        try:
+            await self._collect_wifi()
+        except Exception:
+            logger.exception("Wi-Fi collection failed")
+
+    async def _collect_wifi(self) -> bool:
+        async with self._wifi_lock:
+            self._last_wifi_at = time.monotonic()
+            core = self._core
+            names = parsers.wifi_interface_names(core.hardware_ports, core.interfaces) if core else []
+            result = await asyncio.to_thread(self.collector.collect_wifi, names)
+            self._next_due["wifi"] = time.monotonic() + self._interval(self.settings.wifi_poll_seconds)
         async with self._collect_lock:
-            if core:
-                result = await asyncio.to_thread(self.collector.collect_core)
-                self._core = self._merge_core(self._core, result)
-                self._record(result.features, result.collected_at)
-                self._next_due["core"] = time.monotonic() + self._interval(self.settings.poll_seconds)
-            if neighbors:
-                result = await asyncio.to_thread(self.collector.collect_neighbors)
-                self._neighbors = result
-                self._record(result.features, result.collected_at)
-                self._next_due["neighbors"] = time.monotonic() + self._interval(self.settings.neighbor_poll_seconds)
-            if wifi:
-                names = (
-                    parsers.wifi_interface_names(self._core.hardware_ports, self._core.interfaces) if self._core else []
-                )
-                result = await asyncio.to_thread(self.collector.collect_wifi, names)
-                self._wifi = result
-                self._record(result.features, result.collected_at)
-                self._next_due["wifi"] = time.monotonic() + self._interval(self.settings.wifi_poll_seconds)
+            self._wifi = result
+            self._record(result.features, result.collected_at)
             return await self._rebuild()
 
     def _record(self, features: dict[str, FeatureResult], at: datetime) -> None:
@@ -282,8 +321,8 @@ class NetworkStateService:
             new.routes_v4 = old.routes_v4
         if failed("routes_ipv6") and old.routes_v6 is not None:
             new.routes_v6 = old.routes_v6
-        if failed("default_route"):
-            new.default_v4, new.default_v6 = old.default_v4, old.default_v6
+        # A failed kernel default-route lookup is never replaced by an older answer: the snapshot
+        # falls back to the (fresh) routing table for that family and says so.
         return new
 
     async def _rebuild(self) -> bool:
@@ -440,10 +479,7 @@ class NetworkStateService:
         message = self.event(event_type, payload)
         for queue in list(self._subscribers):
             if queue.full():
-                try:
-                    queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    pass
+                _drop_one(queue)
             queue.put_nowait(message)
 
     # -- actions ---------------------------------------------------------------------------
@@ -462,8 +498,8 @@ class NetworkStateService:
             )
         self._last_refresh = now
         await self.collect(core=True, neighbors=True)
-        self._next_due["wifi"] = time.monotonic()
-        self._wake.set()
+        if time.monotonic() - self._last_wifi_at > 15:  # system_profiler is slow; don't rerun it on every click
+            self._start_wifi_collection()
 
     async def lookup_route(self, destination: str) -> RouteLookupResult:
         text = destination.strip()
@@ -609,18 +645,45 @@ class NetworkStateService:
     async def _on_discovery_update(self, job: DiscoveryJob) -> None:
         await self._broadcast("discovery", job)
 
-    async def _on_discovery_finished(self, job: DiscoveryJob, interface_id: str) -> dict[str, str]:
+    async def _discovery_refresh(self) -> None:
+        await self.collect(core=True)
+
+    async def _on_discovery_finished(
+        self, job: DiscoveryJob, target: ValidatedTarget, unchanged: bool
+    ) -> dict[str, str]:
+        """Associate MACs and record results, but only while still attached to the scanned network."""
+        if not unchanged:
+            return {}
         await self.collect(neighbors=True)
         snapshot = self.require_snapshot()
+        if identity_change(target.identity, network_identity(snapshot, target.interface_id, target.parent)):
+            logger.info("discovery job %s: network changed after the scan; results not attributed", job.id)
+            return {}
+        interface_id = target.interface_id
         macs = {
             n.ip: n.mac for n in snapshot.neighbors if n.interface_id == interface_id and n.mac and n.family == "ipv4"
         }
         responded = {r.ip for r in job.results if r.result == "responded"}
         results = [r.model_copy(update={"mac": macs.get(r.ip)}) if r.ip in responded else r for r in job.results]
-        self.device_store.record_probe_results(snapshot, interface_id, results, job.id)
+        self.device_store.record_probe_results(snapshot, interface_id, results, job.id, network=target.context)
         async with self._collect_lock:
             await self._rebuild()
         return {ip: mac for ip, mac in macs.items() if ip in responded}
+
+
+def _drop_one(queue: asyncio.Queue[str]) -> None:
+    """Make room in a slow client's queue, dropping the oldest non-``state`` event first.
+
+    ``state`` events carry full data; losing one would leave the client on old data. (The client
+    also refetches when it notices a revision gap.)"""
+    items: list[str] = []
+    while not queue.empty():
+        items.append(queue.get_nowait())
+    victim = next((i for i, m in enumerate(items) if not m.startswith('{"event_type": "state"')), 0)
+    if items:
+        items.pop(victim)
+    for item in items:
+        queue.put_nowait(item)
 
 
 def _route_get_cidr(parsed: parsers.ParsedRouteGet, family: str) -> str | None:

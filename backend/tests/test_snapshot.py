@@ -235,3 +235,36 @@ def test_zero_mac_is_not_reported_as_an_address():
     runner = runner_with({("ifconfig", "-a", "-v"): "ifconfig_verbose.txt"})
     interfaces = by_id(snapshot_from(runner).interfaces)
     assert interfaces["en9"].current_mac is None and interfaces["en9"].current_mac_status == "unavailable"
+
+
+def test_failure_kinds_are_reported_as_they_happened():
+    snapshot = snapshot_from(runner_with(failures={("route", "-n", "get", "default"): "timeout"}))
+    assert any(w.code == "default_route_timeout" for w in snapshot.warnings)
+    wifi_missing = {
+        ("system_profiler", "SPAirPortDataType", "-json"): "missing_command",
+        ("ipconfig", "getsummary", "en7"): "missing_command",
+    }
+    assert any(w.code == "wifi_missing_command" for w in snapshot_from(runner_with(failures=wifi_missing)).warnings)
+
+
+def test_unparseable_output_is_a_parse_failure_not_an_empty_table():
+    runner = runner_with()
+    runner.overrides[("netstat", "-rnW", "-f", "inet")] = "Routing tables\n\nSomething else:\nnot a table\n"
+    runner.overrides[("arp", "-an")] = "this is not arp output\n"
+    snapshot = snapshot_from(runner)
+    codes = {w.code: w for w in snapshot.warnings}
+    assert "routes_ipv4_parse_error" in codes and "neighbors_ipv4_parse_error" in codes
+    assert not [r for r in snapshot.routes if r.family == "ipv4"]
+
+
+def test_one_failed_default_lookup_does_not_borrow_the_other_family():
+    runner = runner_with(failures={("route", "-n", "get", "-inet6", "default"): "timeout"})
+    runner.overrides[("route", "-n", "get", "default")] = (
+        "   route to: default\ndestination: default\n       mask: default\n    gateway: 198.51.100.1\n"
+        "  interface: utun3\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n"
+    )
+    snapshot = snapshot_from(runner)
+    selected = {r.family: r.interface_id for r in snapshot.routes if r.is_selected_default}
+    assert selected["ipv4"] == "utun3"  # the fresh kernel answer
+    assert selected["ipv6"] == "en7"  # table fallback, flagged below
+    assert any(w.code == "default_route_ipv6_derived" for w in snapshot.warnings)

@@ -103,13 +103,14 @@ def create_app(
     app.state.service = service
     app.state.settings = settings
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=[f"http://{h}:{DEV_FRONTEND_PORT}" for h in ("127.0.0.1", "localhost")],
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
-        allow_credentials=False,
-    )
+    if settings.dev_mode:  # the Vite dev server origin is trusted only while developing (scripts/dev.sh)
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=[f"http://{h}:{DEV_FRONTEND_PORT}" for h in ("127.0.0.1", "localhost")],
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type"],
+            allow_credentials=False,
+        )
     app.add_middleware(LocalOnlyMiddleware, allowed_origins=settings.allowed_origins)
 
     @app.exception_handler(ApiProblem)
@@ -162,7 +163,11 @@ def _mount_frontend(app: FastAPI, static_dir: Path | None) -> None:
     async def spa(path: str) -> FileResponse:
         if path.startswith("api/") or path == "api":
             raise StarletteHTTPException(status_code=404, detail="Not Found")
-        candidate = (static_dir / path).resolve() if path else index
-        if path and candidate.is_file() and root in candidate.parents:
+        try:
+            candidate = (static_dir / path).resolve() if path else index
+            is_asset = bool(path) and candidate.is_file() and root in candidate.parents
+        except (OSError, ValueError):  # e.g. NUL bytes or over-long names in the URL
+            raise StarletteHTTPException(status_code=404, detail="Not Found") from None
+        if is_asset:
             return FileResponse(candidate)
         return FileResponse(index, headers={"Cache-Control": "no-cache"})

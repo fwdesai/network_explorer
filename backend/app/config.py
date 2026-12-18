@@ -51,6 +51,7 @@ class Settings:
     discovery_concurrency: int = 8
     discovery_rate_per_second: float = 20.0
     discovery_timeout_ms: int = 1000
+    dev_mode: bool = False  # set by scripts/dev.sh; trusts the Vite dev server origin
 
     @property
     def is_fixture(self) -> bool:
@@ -65,7 +66,8 @@ class Settings:
         origins = set()
         for host in ("127.0.0.1", "localhost"):
             origins.add(f"http://{host}:{self.port}")
-            origins.add(f"http://{host}:{DEV_FRONTEND_PORT}")
+            if self.dev_mode:
+                origins.add(f"http://{host}:{DEV_FRONTEND_PORT}")
         return origins
 
     @classmethod
@@ -86,5 +88,6 @@ class Settings:
             neighbor_poll_seconds=_number("NETWORK_EXPLORER_NEIGHBOR_POLL_SECONDS", neighbor_default, 2.0, 600.0),
             wifi_poll_seconds=_number("NETWORK_EXPLORER_WIFI_POLL_SECONDS", 60.0, 15.0, 3600.0),
             debug=_flag("NETWORK_EXPLORER_DEBUG"),
+            dev_mode=_flag("NETWORK_EXPLORER_RELOAD"),
             static_dir=Path(static_override) if static_override else DEFAULT_STATIC_DIR,
         )

@@ -2,7 +2,12 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest";
 import { useStore } from "../src/store";
 import type { DiscoveryJob, RouteLookupResult } from "../src/types";
-import { FakeWebSocket, loadFixture, renderApp, stateEvent } from "./helpers";
+import { FakeWebSocket, installFetch, loadFixture, renderApp, stateEvent } from "./helpers";
+import type { StateBundle } from "../src/types";
+
+function installFetchState(bundle: StateBundle) {
+  installFetch({ "GET /api/state": () => ({ body: bundle }) });
+}
 
 function routeRows(interfaceId: string) {
   const table = screen.getByRole("table");
@@ -260,5 +265,28 @@ describe("Network Explorer UI", () => {
     const unresolved = screen.getByText(/Unresolved neighbor-cache entries \(1\)/).closest("details") as HTMLElement;
     expect(unresolved).toHaveTextContent("192.0.2.33");
     expect(unresolved).toHaveTextContent("not evidence that a device exists");
+  });
+
+  it("refetches the full state when an event reveals a missed revision", async () => {
+    const newer = loadFixture();
+    newer.revision += 5;
+    newer.snapshot.host.display_name = "Demo Mac (updated)";
+    newer.graph.nodes.find((n) => n.id === "host")!.label = "Demo Mac (updated)";
+    const { calls } = await renderApp(loadFixture(), {});
+    await waitFor(() => expect(useStore.getState().connection).toBe("open"));
+    const before = calls.filter((c) => c.path === "/api/state").length;
+    installFetchState(newer);
+    await act(async () =>
+      FakeWebSocket.latest().emit({
+        event_type: "freshness",
+        schema_version: 1,
+        sent_at: "2026-01-01T12:00:09Z",
+        revision: newer.revision,
+        payload: { freshness: newer.freshness, collection: newer.snapshot.collection },
+      }),
+    );
+    await waitFor(() => expect(useStore.getState().revision).toBe(newer.revision));
+    expect(before).toBeGreaterThan(0);
+    expect(screen.getAllByText("Demo Mac (updated)").length).toBeGreaterThan(0);
   });
 });

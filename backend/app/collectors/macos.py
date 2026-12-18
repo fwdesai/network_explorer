@@ -32,7 +32,19 @@ def _failure(feature: str, result: CommandResult) -> FeatureResult:
     return FeatureResult(feature=feature, ok=False, error_kind=result.status, message=result.describe())  # type: ignore[arg-type]
 
 
-def _parsed(feature: str, issues: list[parsers.ParseIssue], command: str) -> FeatureResult:
+def _parsed(feature: str, issues: list[parsers.ParseIssue], command: str, records: int | None = None) -> FeatureResult:
+    """Success (possibly partial) - unless nothing at all was understood, which is a parse failure.
+
+    An empty but well-formed table (no lines, or only a header) has no issues and stays a success.
+    """
+    if issues and records == 0:
+        return FeatureResult(
+            feature=feature,
+            ok=False,
+            error_kind="parse_error",
+            issue_count=len(issues),
+            message=f"`{command}` output was not understood ({issues[0].reason}); the format may have changed.",
+        )
     message = None
     if issues:
         message = f"{len(issues)} line(s) of `{command}` output could not be parsed and were skipped."
@@ -84,8 +96,9 @@ class MacOSCollector:
 
         result = self.runner.run("networksetup", ["-listallhardwareports"], TIMEOUT_FAST)
         if result.ok:
-            core.hardware_ports, issues = parsers.parse_hardware_ports(result.stdout)
-            core.features["hardware_ports"] = _parsed("hardware_ports", issues, "networksetup")
+            ports, issues = parsers.parse_hardware_ports(result.stdout)
+            core.features["hardware_ports"] = _parsed("hardware_ports", issues, "networksetup", len(ports))
+            core.hardware_ports = ports if core.features["hardware_ports"].ok else None
         else:
             core.features["hardware_ports"] = _failure("hardware_ports", result)
 
@@ -96,13 +109,14 @@ class MacOSCollector:
             result = self.runner.run("netstat", ["-rnW", "-f", flag], TIMEOUT_FAST)
             if result.ok:
                 routes, issues = parsers.parse_netstat_routes(result.stdout, family)  # type: ignore[arg-type]
-                setattr(core, attr, routes)
-                core.features[feature] = _parsed(feature, issues, "netstat")
+                core.features[feature] = _parsed(feature, issues, "netstat", len(routes))
+                setattr(core, attr, routes if core.features[feature].ok else None)
             else:
                 core.features[feature] = _failure(feature, result)
 
-        default_ok = True
-        messages: list[str] = []
+        # Each family is looked up independently; a failed lookup leaves that family's answer
+        # empty (the snapshot then falls back to the routing table and says so).
+        failures: list[CommandResult] = []
         for args, attr in (
             (["-n", "get", "default"], "default_v4"),
             (["-n", "get", "-inet6", "default"], "default_v6"),
@@ -111,12 +125,16 @@ class MacOSCollector:
             if result.ok or "not in table" in (result.stdout + result.stderr):
                 setattr(core, attr, parsers.parse_route_get(result.stdout, result.stderr))
             else:
-                default_ok = False
-                messages.append(result.describe())
+                failures.append(result)
         core.features["default_route"] = (
             FeatureResult("default_route", ok=True)
-            if default_ok
-            else FeatureResult("default_route", ok=False, error_kind="nonzero_exit", message="; ".join(messages))
+            if not failures
+            else FeatureResult(
+                "default_route",
+                ok=False,
+                error_kind=failures[0].status,  # type: ignore[arg-type]
+                message="; ".join(f.describe() for f in failures),
+            )
         )
         return core
 
@@ -126,8 +144,9 @@ class MacOSCollector:
         collection = NeighborCollection(collected_at=datetime.now(UTC))
         result = self.runner.run("arp", ["-an"], TIMEOUT_FAST)
         if result.ok:
-            collection.arp, issues = parsers.parse_arp(result.stdout)
-            collection.features["neighbors_ipv4"] = _parsed("neighbors_ipv4", issues, "arp -an")
+            arp, issues = parsers.parse_arp(result.stdout)
+            collection.features["neighbors_ipv4"] = _parsed("neighbors_ipv4", issues, "arp -an", len(arp))
+            collection.arp = arp if collection.features["neighbors_ipv4"].ok else None
             expiry = self.runner.run("arp", ["-anl"], TIMEOUT_FAST)
             if expiry.ok:
                 collection.arp_expiry, _ = parsers.parse_arp_expiry(expiry.stdout)
@@ -136,8 +155,9 @@ class MacOSCollector:
 
         result = self.runner.run("ndp", ["-an"], TIMEOUT_FAST)
         if result.ok:
-            collection.ndp, issues = parsers.parse_ndp(result.stdout)
-            collection.features["neighbors_ipv6"] = _parsed("neighbors_ipv6", issues, "ndp -an")
+            ndp, issues = parsers.parse_ndp(result.stdout)
+            collection.features["neighbors_ipv6"] = _parsed("neighbors_ipv6", issues, "ndp -an", len(ndp))
+            collection.ndp = ndp if collection.features["neighbors_ipv6"].ok else None
         else:
             collection.features["neighbors_ipv6"] = _failure("neighbors_ipv6", result)
         return collection
@@ -150,6 +170,7 @@ class MacOSCollector:
             collection.features["wifi"] = FeatureResult("wifi", ok=True, message="No Wi-Fi hardware port reported.")
             return collection
         any_ok = False
+        failures: list[CommandResult] = []
         for name in interfaces:
             if not parsers.INTERFACE_NAME_RE.match(name):
                 continue
@@ -159,6 +180,7 @@ class MacOSCollector:
                 any_ok = True
             else:
                 collection.summary_errors[name] = result.describe()
+                failures.append(result)
 
         result = self.runner.run("system_profiler", ["SPAirPortDataType", "-json"], TIMEOUT_PROFILER)
         if result.ok:
@@ -168,6 +190,7 @@ class MacOSCollector:
             any_ok = True
         else:
             collection.profiler_error = result.describe()
+            failures.append(result)
 
         if any_ok:
             collection.features["wifi"] = FeatureResult("wifi", ok=True)
@@ -175,7 +198,7 @@ class MacOSCollector:
             collection.features["wifi"] = FeatureResult(
                 "wifi",
                 ok=False,
-                error_kind="error",
+                error_kind=failures[0].status if failures else "parse_error",  # type: ignore[arg-type]
                 message="; ".join([*collection.summary_errors.values(), collection.profiler_error or ""]).strip("; "),
             )
         return collection

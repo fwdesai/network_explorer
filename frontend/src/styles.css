@@ -29,6 +29,11 @@
   --edge-dashed: #2563eb;
   --edge-dotted: #9a3412;
   --focus: #2563eb;
+  /* Interface boxes (sidebar cards and map nodes) have their own violet hue. */
+  --iface: #7c3aed;
+  --iface-text: #6d28d9;
+  --iface-soft: #f1ebff;
+  --iface-border: #d8cbfb;
   --radius: 8px;
   --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 1px 3px rgb(16 24 40 / 10%);
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -64,6 +69,10 @@
     --edge-dashed: #60a5fa;
     --edge-dotted: #fb923c;
     --focus: #60a5fa;
+    --iface: #a78bfa;
+    --iface-text: #c4b5fd;
+    --iface-soft: #2a2245;
+    --iface-border: #4a3c76;
     --shadow: 0 1px 2px rgb(0 0 0 / 40%);
   }
 }
@@ -501,25 +510,29 @@ h3 {
   gap: 4px;
   text-align: left;
   padding: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--iface-border);
   border-radius: var(--radius);
   background: var(--surface);
   cursor: pointer;
 }
 
 .interface-card:hover {
-  border-color: var(--border-strong);
+  border-color: var(--iface);
 }
 
 .interface-card.focused {
-  border-color: var(--accent);
+  border-color: var(--iface);
   border-style: dashed;
 }
 
 .interface-card.selected {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
+  border-color: var(--iface);
+  background: var(--iface-soft);
+  box-shadow: inset 3px 0 0 var(--iface);
+}
+
+.interface-card-head > svg {
+  color: var(--iface-text);
 }
 
 .interface-card-head {
@@ -817,7 +830,7 @@ dl {
 }
 
 .map-node-interface {
-  border-color: var(--accent);
+  border-color: var(--iface);
 }
 
 .map-node-gateway {
@@ -861,6 +874,20 @@ dl {
   flex: none;
   color: var(--accent);
   margin-top: 2px;
+}
+
+.map-node-interface .map-node-icon {
+  color: var(--iface);
+}
+
+.map-node-interface.highlighted {
+  box-shadow: 0 0 0 3px var(--iface-soft);
+  border-color: var(--iface);
+}
+
+.map-node-interface.selected {
+  box-shadow: 0 0 0 3px var(--iface);
+  border-color: var(--iface);
 }
 
 .map-node-text {

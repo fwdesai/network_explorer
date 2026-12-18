@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { LAYOUT } from "../src/lib/layout";
 import { useStore } from "../src/store";
 import type { DiscoveryJob, RouteLookupResult } from "../src/types";
 import { FakeWebSocket, installFetch, loadFixture, renderApp, stateEvent } from "./helpers";
@@ -81,6 +82,34 @@ describe("Network Explorer UI", () => {
     expect(screen.getByRole("region", { name: "Map legend" })).toHaveTextContent("seen on the same link (ARP/NDP)");
   });
 
+  it("spaces map nodes by their measured size, so a tall box pushes its neighbors away", async () => {
+    // jsdom has no layout engine: make the measured copy of the IPv4 gateway 300px tall.
+    const tall = "gw:gw-ipv4-192-0-2-1-en7";
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.dataset.measureId === tall ? 300 : original.get!.call(this);
+      },
+    });
+    try {
+      await renderApp();
+      const position = (id: string) => {
+        const node = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`);
+        const match = /translate\(([-\d.]+)px(?:, ?([-\d.]+)px)?\)/.exec(node?.style.transform ?? ""); // jsdom drops a 0 y
+        return match ? { x: Number(match[1]), y: Number(match[2] ?? 0) } : null;
+      };
+      await waitFor(() => expect(position(tall)).not.toBeNull());
+      const gateway = position(tall)!;
+      for (const id of ["dev:en7|192.0.2.0/24|mac:02:00:5e:10:00:20", "dev:en7|192.0.2.0/24|mac:02:00:5e:10:00:21"]) {
+        expect(position(id)!.y).toBe(gateway.y + 300 + LAYOUT.gridGap);
+      }
+      expect(document.querySelector(".map-measure")).toHaveAttribute("aria-hidden", "true");
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", original);
+    }
+  });
+
   it("highlights every routing-table row that uses the selected interface", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: /Tunnel utun3/ }));
@@ -102,7 +131,7 @@ describe("Network Explorer UI", () => {
     fireEvent.click(row!);
     const inspector = screen.getByRole("complementary", { name: "Inspector" });
     expect(within(inspector).getByRole("heading", { name: "203.0.113" })).toBeInTheDocument();
-    const layoutBefore = { ...useStore.getState().layoutCache };
+    const layoutBefore = { ...useStore.getState().layoutSlots };
 
     const next = loadFixture();
     next.revision += 1;
@@ -110,7 +139,7 @@ describe("Network Explorer UI", () => {
 
     expect(useStore.getState().revision).toBe(next.revision);
     expect(within(inspector).getByRole("heading", { name: "203.0.113" })).toBeInTheDocument();
-    expect(useStore.getState().layoutCache).toEqual(layoutBefore);
+    expect(useStore.getState().layoutSlots).toEqual(layoutBefore);
     expect(row).toHaveAttribute("aria-selected", "true");
   });
 

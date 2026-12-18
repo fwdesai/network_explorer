@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { Slot } from "./lib/layout";
 import type {
   ConnectionState,
   DiscoveryJob,
@@ -35,8 +36,8 @@ export interface AppState {
   showAllInterfaces: boolean;
   /** Positions the user dragged nodes to. UI state only; never sent to the backend. */
   draggedPositions: Record<string, XY>;
-  /** Computed positions are remembered so refreshes never reshuffle the map. */
-  layoutCache: Record<string, XY>;
+  /** Layout slots are remembered so refreshes never reshuffle the map (see lib/layout.ts). */
+  layoutSlots: Record<string, Slot>;
   viewport: Viewport | null;
   routeLookup: RouteLookupResult | null;
   discoveryDialogOpen: boolean;
@@ -49,7 +50,7 @@ export interface AppState {
   setView: (view: View) => void;
   setShowAllInterfaces: (value: boolean) => void;
   setDraggedPosition: (id: string, position: XY) => void;
-  rememberLayout: (positions: Record<string, XY>) => void;
+  setLayoutSlots: (slots: Record<string, Slot>) => void;
   resetLayout: () => void;
   setViewport: (viewport: Viewport) => void;
   setRouteLookup: (result: RouteLookupResult | null) => void;
@@ -87,7 +88,7 @@ export const useStore = create<AppState>((set, get) => ({
   view: typeof window === "undefined" ? "overview" : viewFromHash(window.location.hash),
   showAllInterfaces: false,
   draggedPositions: {},
-  layoutCache: {},
+  layoutSlots: {},
   viewport: null,
   routeLookup: null,
   discoveryDialogOpen: false,
@@ -123,8 +124,8 @@ export const useStore = create<AppState>((set, get) => ({
   setView: (view) => set({ view }),
   setShowAllInterfaces: (showAllInterfaces) => set({ showAllInterfaces }),
   setDraggedPosition: (id, position) => set({ draggedPositions: { ...get().draggedPositions, [id]: position } }),
-  rememberLayout: (positions) => set({ layoutCache: { ...get().layoutCache, ...positions } }),
-  resetLayout: () => set({ draggedPositions: {}, layoutCache: {} }),
+  setLayoutSlots: (layoutSlots) => set({ layoutSlots }),
+  resetLayout: () => set({ draggedPositions: {}, layoutSlots: {} }),
   setViewport: (viewport) => set({ viewport }),
   setRouteLookup: (routeLookup) => set({ routeLookup }),
   setDiscoveryDialogOpen: (discoveryDialogOpen) => set({ discoveryDialogOpen }),

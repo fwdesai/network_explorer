@@ -780,6 +780,19 @@ dl {
   inset: 0;
 }
 
+/* Off-screen copies of the map nodes, measured to size the layout (NodeMeasurer). They must lay out exactly like
+   the real nodes, so they are hidden with visibility and clipped, never display: none. */
+.map-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .react-flow {
   --xy-background-color: var(--surface);
   --xy-background-pattern-color: var(--surface-3);

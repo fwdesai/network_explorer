@@ -208,3 +208,21 @@ def test_incomplete_entries_after_a_scan_do_not_become_devices():
     store.observe_snapshot(snapshot)
     ips = {a.ip for d in store.devices(snapshot, NOW) for a in d.addresses}
     assert not any(ip.startswith("192.0.2.1") and ip != "192.0.2.1" for ip in ips)
+
+
+def test_stale_neighbors_from_a_previous_network_are_not_attributed():
+    store = DeviceStore()
+    store.observe_snapshot(snapshot_from(runner_with()))
+    moved = runner_with()
+    moved.overrides[("ifconfig", "-a", "-v")] = (
+        (moved.directory / "ifconfig.txt")
+        .read_text()
+        .replace(
+            "inet 192.0.2.10 netmask 0xffffff00 broadcast 192.0.2.255",
+            "inet 203.0.113.10 netmask 0xffffff00 broadcast 203.0.113.255",
+        )
+    )
+    snapshot = snapshot_from(moved)  # interfaces moved, neighbor caches still list the old network
+    store.observe_snapshot(snapshot)
+    current = [d for d in store.devices(snapshot, NOW) if d.in_current_network]
+    assert not any(a.ip.startswith("192.0.2.") for d in current for a in d.addresses)

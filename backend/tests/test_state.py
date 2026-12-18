@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -189,3 +190,75 @@ async def test_polling_slows_down_without_viewers_and_resumes_for_a_new_one(monk
     queue = service.subscribe()
     assert service._interval(5.0) == 5.0 and service._next_due["core"] < 10**9
     service.unsubscribe(queue)
+
+
+@pytest.mark.anyio
+async def test_unparseable_core_output_keeps_last_good_data_and_is_not_live():
+    service, runner = make_service()
+    await service.start()
+    routes_before = len([r for r in service.snapshot.routes if r.family == "ipv4"])
+    runner.overrides[("netstat", "-rnW", "-f", "inet")] = "Routing tables\n\nSomething else:\nnot a table\n"
+    await service.collect(core=True)
+    status = next(s for s in service.snapshot.collection if s.feature == "routes_ipv4")
+    assert status.state == "failing" and status.error_kind == "parse_error"
+    assert len([r for r in service.snapshot.routes if r.family == "ipv4"]) == routes_before
+    assert service.freshness.state == "failing"
+
+
+@pytest.mark.anyio
+async def test_wifi_collection_does_not_block_core_polling():
+    import asyncio
+    import time
+
+    service, _ = make_service()
+    await service.start()
+    original = service.collector.collect_wifi
+
+    def slow_wifi(names):
+        time.sleep(0.6)
+        return original(names)
+
+    service.collector.collect_wifi = slow_wifi
+    service._start_wifi_collection()
+    await asyncio.sleep(0.05)
+    started = time.monotonic()
+    await service.collect(core=True)
+    assert time.monotonic() - started < 0.4
+    await service._wifi_task
+    assert next(s for s in service.snapshot.collection if s.feature == "wifi").state == "ok"
+
+
+def test_slow_client_queue_drops_progress_before_state():
+    import asyncio
+
+    from app.state import _drop_one
+
+    queue: asyncio.Queue[str] = asyncio.Queue(maxsize=3)
+    for message in (
+        '{"event_type": "state", "n": 1}',
+        '{"event_type": "discovery", "n": 2}',
+        '{"event_type": "state", "n": 3}',
+    ):
+        queue.put_nowait(message)
+    _drop_one(queue)
+    remaining = [queue.get_nowait() for _ in range(queue.qsize())]
+    assert remaining == ['{"event_type": "state", "n": 1}', '{"event_type": "state", "n": 3}']
+
+
+@pytest.mark.anyio
+async def test_scan_results_are_not_attributed_to_a_network_the_mac_moved_to():
+    service, runner = make_service(discovery_rate_per_second=1000.0)
+    service.prober.delay_seconds = 0.05
+    await service.start()
+    job = await service.discovery.start("en7", "192.0.2.0/24")
+    await asyncio.sleep(0.2)
+    ifconfig = (runner.directory / "ifconfig.txt").read_text()
+    runner.overrides[("ifconfig", "-a", "-v")] = ifconfig.replace(
+        "inet 192.0.2.10 netmask 0xffffff00 broadcast 192.0.2.255",
+        "inet 203.0.113.10 netmask 0xffffff00 broadcast 203.0.113.255",
+    )
+    await service.collect(core=True)
+    await service.discovery._jobs[job.id].task
+    finished = service.discovery.get(job.id)
+    assert finished.state == "cancelled" and finished.cancel_reason.startswith("Network changed")
+    assert not any("icmp" in d.sources for d in service.devices if d.in_current_network)

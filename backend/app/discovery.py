@@ -5,11 +5,15 @@ Safety rules enforced here (never only in the UI):
 * the target must be IPv4, inside an allowed private range (RFC 1918 in live mode), no larger
   than 256 addresses, and contained in a subnet currently assigned to the chosen interface
   that the routing table says is on-link;
-* loopback, tunnel (by default) and down interfaces are rejected;
+* only Wi-Fi and Ethernet interfaces qualify (an allow-list): tunnels, VPN/overlay adapters,
+  bridges and other virtual or unrecognized interfaces are rejected, as are down interfaces;
+* interface and route data must be current (not failing or stale);
 * only one job runs at a time, with bounded concurrency, a global probe-rate cap, a per-probe
   timeout and cancellation;
-* eligibility is re-checked right before probing and periodically while the job runs, so a
-  network change cancels the job.
+* interface/route data is re-collected right before probing and every few seconds while the
+  job runs; eligibility and the network's identity (this Mac's address and MAC, the gateway's
+  address and MAC, the SSID) are re-checked, so moving to another network - even one that
+  reuses the same subnet - cancels the job and its results are not attributed to it.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from datetime import UTC, datetime
 from app.collectors.base import Prober
 from app.collectors.fixture import DEMO_NETWORKS
 from app.collectors.parsers import RFC1918_NETWORKS
+from app.devices import network_context
 from app.models import (
     DiscoveryJob,
     DiscoveryLimits,
@@ -55,12 +60,16 @@ class DiscoveryError(Exception):
         self.field = field
 
 
+ALLOWED_INTERFACE_KINDS = frozenset({"wifi", "ethernet"})
+
+
 @dataclass(frozen=True)
 class DiscoveryPolicy:
     allowed_networks: tuple[ipaddress.IPv4Network, ...]
     allowed_description: str
     allow_tunnels: bool = False
     max_addresses: int = MAX_ADDRESSES
+    allowed_kinds: frozenset[str] = ALLOWED_INTERFACE_KINDS
 
 
 LIVE_POLICY = DiscoveryPolicy(RFC1918_NETWORKS, "private RFC 1918 IPv4 ranges (10/8, 172.16/12, 192.168/16)")
@@ -69,12 +78,63 @@ LIVE_POLICY = DiscoveryPolicy(RFC1918_NETWORKS, "private RFC 1918 IPv4 ranges (1
 FIXTURE_POLICY = DiscoveryPolicy(DEMO_NETWORKS, "the demo documentation ranges (simulated, no packets sent)")
 
 
+@dataclass(frozen=True)
+class NetworkIdentity:
+    """What identifies the attached network, beyond its (often reused) subnet."""
+
+    self_ips: tuple[str, ...]
+    interface_mac: str | None
+    gateways: tuple[tuple[str, str | None], ...]
+    ssid: str | None
+
+
+def network_identity(snapshot: NetworkSnapshot, interface_id: str, parent: ipaddress.IPv4Network) -> NetworkIdentity:
+    iface = next((i for i in snapshot.interfaces if i.id == interface_id), None)
+    self_ips = tuple(
+        sorted(
+            a.ip
+            for a in (iface.addresses if iface else [])
+            if a.family == "ipv4" and ipaddress.IPv4Address(a.ip) in parent
+        )
+    )
+    gateways = tuple(
+        sorted((g.ip, g.mac) for g in snapshot.gateways if g.family == "ipv4" and g.interface_id == interface_id)
+    )
+    wifi = next((w for w in snapshot.wifi_associations if w.interface_id == interface_id), None)
+    return NetworkIdentity(
+        self_ips=self_ips,
+        interface_mac=iface.current_mac if iface else None,
+        gateways=gateways,
+        ssid=wifi.ssid if wifi else None,
+    )
+
+
+def identity_change(before: NetworkIdentity, after: NetworkIdentity) -> str | None:
+    """Describe how the attached network changed, or None. Unknown values never count as a change,
+    and BSSID changes are ignored because roaming between access points of one network is normal."""
+    if before.self_ips != after.self_ips:
+        return "this Mac's address on the subnet changed"
+    if before.interface_mac and after.interface_mac and before.interface_mac != after.interface_mac:
+        return "the interface's MAC address changed (private Wi-Fi addresses differ per network)"
+    before_gateways, after_gateways = dict(before.gateways), dict(after.gateways)
+    if set(before_gateways) != set(after_gateways):
+        return "the default gateway changed"
+    for ip, mac in before_gateways.items():
+        if mac and after_gateways.get(ip) and after_gateways[ip] != mac:
+            return "the default gateway's MAC address changed"
+    if before.ssid and after.ssid and before.ssid != after.ssid:
+        return "the Wi-Fi network (SSID) changed"
+    return None
+
+
 @dataclass
 class ValidatedTarget:
     interface_id: str
     network: ipaddress.IPv4Network
     parent: ipaddress.IPv4Network
     targets: list[str]
+    identity: NetworkIdentity
+    context: str | None
 
 
 def _ipv4_parents(iface: InterfaceInfo) -> list[ipaddress.IPv4Network]:
@@ -113,6 +173,33 @@ def target_addresses(network: ipaddress.IPv4Network, parent: ipaddress.IPv4Netwo
     return [str(ip) for ip in network if ip not in excluded and str(ip) not in self_ips]
 
 
+def require_current_data(snapshot: NetworkSnapshot) -> None:
+    """Refuse to act on interface/route data that is failing or stale (last good data is kept for display)."""
+    for status in snapshot.collection:
+        if status.feature in ("interfaces", "routes_ipv4") and status.state not in ("ok", "partial"):
+            raise DiscoveryError(
+                "stale_data",
+                f"{status.label} is {status.state}, so the network state is not current. Discovery is unavailable until it recovers.",
+                503,
+            )
+
+
+def _kind_problem(iface: InterfaceInfo, policy: DiscoveryPolicy) -> tuple[str, str] | None:
+    if iface.kind == "loopback":
+        return "interface_ineligible", "The loopback interface cannot be used for discovery."
+    if iface.kind == "tunnel":
+        if policy.allow_tunnels:
+            return None
+        return "tunnel_excluded", "VPN and tunnel interfaces are excluded from discovery."
+    if iface.kind not in policy.allowed_kinds:
+        return (
+            "interface_ineligible",
+            f"Discovery runs only on Wi-Fi and Ethernet interfaces; {iface.id} is classified as "
+            f"'{iface.kind}' (virtual, bridge, overlay-VPN and unrecognized adapters are excluded).",
+        )
+    return None
+
+
 def validate_discovery_request(
     snapshot: NetworkSnapshot | None, interface_id: str, cidr: str, policy: DiscoveryPolicy
 ) -> ValidatedTarget:
@@ -145,14 +232,9 @@ def validate_discovery_request(
         raise DiscoveryError(
             "unknown_interface", f"Interface {interface_id!r} is not currently present.", field="interface_id"
         )
-    if iface.kind == "loopback":
-        raise DiscoveryError(
-            "interface_ineligible", "The loopback interface cannot be used for discovery.", field="interface_id"
-        )
-    if iface.kind == "tunnel" and not policy.allow_tunnels:
-        raise DiscoveryError(
-            "tunnel_excluded", "VPN and tunnel interfaces are excluded from discovery.", field="interface_id"
-        )
+    problem = _kind_problem(iface, policy)
+    if problem is not None:
+        raise DiscoveryError(problem[0], problem[1], field="interface_id")
     if not iface.admin_up or iface.link_active is False:
         raise DiscoveryError("interface_down", f"{iface.id} is not up.", field="interface_id")
 
@@ -165,10 +247,18 @@ def validate_discovery_request(
         raise DiscoveryError(
             "not_on_link", f"The routing table has no on-link route for {parent} on {iface.id}.", field="cidr"
         )
+    require_current_data(snapshot)
     targets = target_addresses(network, parent, _self_ips(iface))
     if not targets:
         raise DiscoveryError("empty_range", f"{network} contains no addresses to probe.", field="cidr")
-    return ValidatedTarget(interface_id=iface.id, network=network, parent=parent, targets=targets)
+    return ValidatedTarget(
+        interface_id=iface.id,
+        network=network,
+        parent=parent,
+        targets=targets,
+        identity=network_identity(snapshot, iface.id, parent),
+        context=network_context(snapshot, iface.id),
+    )
 
 
 def eligible_subnets(
@@ -178,13 +268,22 @@ def eligible_subnets(
     notes: list[IneligibleNote] = []
     if snapshot is None:
         return EligibleSubnetsResponse(subnets=[], ineligible=[], max_addresses=policy.max_addresses, is_demo=is_demo)
+    try:
+        require_current_data(snapshot)
+    except DiscoveryError as exc:
+        notes.append(IneligibleNote(interface_id="*", reason=exc.message))
+        return EligibleSubnetsResponse(
+            subnets=[], ineligible=notes, max_addresses=policy.max_addresses, is_demo=is_demo
+        )
     gateway_ips = {(g.interface_id, g.ip) for g in snapshot.gateways if g.family == "ipv4"}
     for iface in snapshot.interfaces:
         parents = _ipv4_parents(iface)
         if iface.kind == "loopback" or not parents:
             continue
-        if iface.kind == "tunnel" and not policy.allow_tunnels:
-            notes.append(IneligibleNote(interface_id=iface.id, reason="VPN/tunnel interfaces are excluded by default."))
+        problem = _kind_problem(iface, policy)
+        if problem is not None:
+            reason = "VPN/tunnel interfaces are excluded by default." if problem[0] == "tunnel_excluded" else problem[1]
+            notes.append(IneligibleNote(interface_id=iface.id, reason=reason))
             continue
         if not iface.admin_up or iface.link_active is False:
             notes.append(IneligibleNote(interface_id=iface.id, reason="Interface is not up."))
@@ -306,14 +405,18 @@ class DiscoveryManager:
         policy: DiscoveryPolicy,
         snapshot_provider: Callable[[], NetworkSnapshot | None],
         on_update: Callable[[DiscoveryJob], Awaitable[None]],
-        on_finished: Callable[[DiscoveryJob, str], Awaitable[dict[str, str]]],
+        on_finished: Callable[[DiscoveryJob, ValidatedTarget, bool], Awaitable[dict[str, str]]],
+        refresh: Callable[[], Awaitable[object]] | None = None,
         concurrency: int = 8,
         rate_per_second: float = 20.0,
         timeout_ms: int = 1000,
         revalidate_seconds: float = 2.0,
+        refresh_seconds: float = 4.0,
         progress_interval: float = 0.25,
     ):
         self.prober = prober
+        self.refresh = refresh
+        self.refresh_seconds = refresh_seconds
         self.policy = policy
         self.snapshot_provider = snapshot_provider
         self.on_update = on_update
@@ -326,6 +429,10 @@ class DiscoveryManager:
         self._jobs: OrderedDict[str, _Job] = OrderedDict()
         self._active: _Job | None = None
         self._start_lock = asyncio.Lock()
+
+    @property
+    def is_active(self) -> bool:
+        return self._active is not None and self._active.state in ("idle", "running")
 
     @property
     def limits(self) -> DiscoveryLimits:
@@ -391,15 +498,31 @@ class DiscoveryManager:
         job = self._active or (next(reversed(self._jobs.values())) if self._jobs else None)
         return self.to_model(job, include_results=job.state not in ("idle", "running")) if job else None
 
+    def _problem(self, job: _Job) -> str | None:
+        """Why the job may no longer run against the current snapshot, or None."""
+        try:
+            current = validate_discovery_request(self.snapshot_provider(), job.interface_id, job.cidr, self.policy)
+        except DiscoveryError as exc:
+            prefix = "Stopped" if exc.code in ("stale_data", "not_ready") else "Network changed"
+            return f"{prefix}: {exc.message}"
+        change = identity_change(job.target.identity, current.identity)
+        return f"Network changed: {change}." if change else None
+
     async def revalidate_active(self) -> None:
         job = self._active
-        if job is None or job.state not in ("idle", "running"):
+        if job is None or job.state not in ("idle", "running") or job.cancel_event.is_set():
             return
-        try:
-            validate_discovery_request(self.snapshot_provider(), job.interface_id, job.cidr, self.policy)
-        except DiscoveryError as exc:
-            job.cancel_reason = f"Network changed: {exc.message}"
+        problem = self._problem(job)
+        if problem:
+            job.cancel_reason = job.cancel_reason or problem
             job.cancel_event.set()
+
+    async def _refresh(self) -> None:
+        if self.refresh is not None:
+            try:
+                await self.refresh()
+            except Exception:  # noqa: BLE001 - a failed refresh shows up as stale data on revalidation
+                logger.warning("discovery could not refresh network state")
 
     async def shutdown(self) -> None:
         job = self._active
@@ -438,12 +561,12 @@ class DiscoveryManager:
         )
 
     async def _run(self, job: _Job) -> None:
-        try:
-            # Revalidate immediately before the first probe.
-            validate_discovery_request(self.snapshot_provider(), job.interface_id, job.cidr, self.policy)
-        except DiscoveryError as exc:
+        # Re-collect interfaces/routes and revalidate immediately before the first probe.
+        await self._refresh()
+        problem = self._problem(job)
+        if problem:
             job.state = "failed"
-            job.errors.append(exc.message)
+            job.errors.append(problem)
             job.finished_at = datetime.now(UTC)
             await self._publish(job, final=True)
             return
@@ -480,9 +603,13 @@ class DiscoveryManager:
         workers = [asyncio.create_task(worker()) for _ in range(max(1, self.concurrency))]
         try:
             pending = set(workers)
+            last_refresh = time.monotonic()
             while pending:
                 _, pending = await asyncio.wait(pending, timeout=self.revalidate_seconds)
                 if pending and not job.cancel_event.is_set():
+                    if time.monotonic() - last_refresh >= self.refresh_seconds:
+                        last_refresh = time.monotonic()
+                        await self._refresh()
                     await self.revalidate_active()
             for task in workers:
                 if task.exception() is not None:
@@ -500,7 +627,11 @@ class DiscoveryManager:
                 job.state = "completed"
 
         try:
-            macs = await self.on_finished(self.to_model(job, include_results=True), job.interface_id)
+            # Results are attributed only if this is still the network that was scanned.
+            unchanged = self._problem(job) is None
+            if not unchanged:
+                logger.info("discovery job %s: network changed; results will not be attributed", job.id)
+            macs = await self.on_finished(self.to_model(job, include_results=True), job.target, unchanged)
             for ip, mac in macs.items():
                 existing = job.results.get(ip)
                 if existing is not None and existing.result == "responded":

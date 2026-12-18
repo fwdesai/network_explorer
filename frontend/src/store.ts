@@ -112,7 +112,8 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   applyFreshness: (revision, freshness, collection) => {
-    if (revision < get().revision) return;
+    // Only for the revision we hold; a newer revision is handled by refetching the full state.
+    if (revision !== get().revision) return;
     set({ freshness, collection, lastUpdateAt: Date.now() });
   },
 

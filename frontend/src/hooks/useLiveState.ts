@@ -19,12 +19,33 @@ export function useLiveState(): void {
     };
     void load(0);
 
+    // A revision newer than ours on a non-state event means a state event was missed (for
+    // example dropped for a slow connection): refetch instead of showing old data as live.
+    let resyncing = false;
+    const resync = () => {
+      if (resyncing) return;
+      resyncing = true;
+      api
+        .state()
+        .then((bundle) => {
+          if (!cancelled) useStore.getState().applyState(bundle);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          resyncing = false;
+        });
+    };
+
     const disconnect = connectEvents({
       onStatus: (status) => useStore.getState().setConnection(status),
       onEvent: (event) => {
         const store = useStore.getState();
-        if (event.event_type === "state") store.applyState(event.payload);
-        else if (event.event_type === "freshness")
+        if (event.event_type === "state") {
+          store.applyState(event.payload);
+          return;
+        }
+        if (store.bundle && event.revision > store.revision) resync();
+        if (event.event_type === "freshness")
           store.applyFreshness(event.revision, event.payload.freshness, event.payload.collection);
         else if (event.event_type === "discovery") store.applyDiscovery(event.payload);
       },

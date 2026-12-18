@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Network Explorer is a macOS network observability dashboard: a Python/FastAPI backend reads allowlisted macOS commands and serves a React + React Flow UI on `127.0.0.1`. `NETWORK_EXPLORER_SPEC.md` holds the product requirements: §16 is the definition of done, §18 lists what is out of scope. The GitHub repo name is intentionally misspelled `netowrk_explorer`.
+Network Explorer is a macOS network observability dashboard: a Python/FastAPI backend reads allowlisted macOS commands and serves a React + React Flow UI on `127.0.0.1`. `NETWORK_EXPLORER_SPEC.md` holds the product requirements: §16 is the definition of done, §18 lists what is out of scope. The GitHub repository is `fwdesai/network_explorer` (the spec still refers to its old name, `netowrk_explorer`).
 
 ## Commands
 
@@ -41,7 +41,7 @@ Data flows one way:
   - Interface classification: Wi-Fi comes from `networksetup` hardware ports, falling back to `ifconfig -v` `type: Wi-Fi` on `en*`.
   - Kernel-selected default route: from `route -n get default`.
   - Gateway MAC: taken only from ARP/NDP or the routing table's link-layer entries.
-- **`state.py`**: `NetworkStateService` runs the poll loop. Collections run in threads under one lock. A failed core feature keeps its last good data but is marked failing or stale.
+- **`state.py`**: `NetworkStateService` runs the poll loop. Interface, route and neighbor collections run in threads under `_collect_lock`. Wi-Fi metadata (the slow `system_profiler`) has its own task and lock. A failed core feature keeps its last good data but is marked failing or stale, and a failed kernel default-route lookup falls back to the routing table per family.
   - A content fingerprint that ignores timestamps decides whether the revision bumps. A changed fingerprint broadcasts a WS `state` event; otherwise a `freshness` event is sent.
   - The service also hosts route lookup and gateway resolve.
 - **`devices.py`, `graph.py`, `discovery.py`**:
@@ -65,6 +65,6 @@ After editing `backend/app/models.py` or `demo_data/`, run `./scripts/gen-types.
   - BSSID, interface MAC and gateway MAC are distinct facts.
   - A missing ping reply is not "offline".
 - **Never hardcode network values.** No `en0`, no `/24`, no `192.168.1.1` in production code. Fixtures use documentation ranges, neutral RFC 1918 test ranges (`10.20.x`, `172.16.x`) and synthetic MACs. `tests/test_fixture_privacy.py` enforces this, so never commit real command output.
-- **Discovery safety is enforced server-side.** The target must be RFC 1918, at most 256 addresses, and inside a currently assigned on-link subnet. Tunnel and loopback interfaces are excluded. Only one job runs at a time, limited to concurrency 8 and about 20 probes/s, and the job is revalidated before and during the run. Fixture mode uses `FIXTURE_POLICY` (documentation ranges) with the simulated prober.
+- **Discovery safety is enforced server-side.** The target must be RFC 1918, at most 256 addresses, and inside a currently assigned on-link subnet. Interface kinds are an allow-list: Wi-Fi and Ethernet only, so tunnels, overlay VPNs such as `feth`, bridges and unknown adapters are out. Interface and route data must be fresh (`require_current_data`). Only one job runs at a time, limited to concurrency 8 and about 20 probes/s. Data is re-collected before the first probe and every few seconds during the run, and a `NetworkIdentity` change (own IP or MAC, gateway IP or MAC, SSID) cancels the job and stops its results from being attributed. Fixture mode uses `FIXTURE_POLICY` (documentation ranges) with the simulated prober.
 - **Privacy:** bind loopback only, no telemetry or CDN or external lookups (the FastAPI docs UI is disabled for that reason). Log feature status changes only, never MACs, SSIDs, routes or command arguments.
 - **React Flow is v13.** `onNodesChange` receives a changeset, so use `changes.applyTo(nodes)`. Do not enable `elevateEdgesOnSelect`: it draws neighbor edges over nodes.

@@ -143,7 +143,16 @@ ensure_frontend_build() {
   fi
 }
 
-backend_port() { echo "${NETWORK_EXPLORER_PORT:-8765}"; }
+backend_port() {
+  local port="${NETWORK_EXPLORER_PORT:-8765}"
+  case "$port" in
+    '' | *[!0-9]*) fail "NETWORK_EXPLORER_PORT must be a number between 1024 and 65535 (got '$port')." ;;
+  esac
+  if [ "$port" -lt 1024 ] || [ "$port" -gt 65535 ]; then
+    fail "NETWORK_EXPLORER_PORT must be between 1024 and 65535 (got '$port')."
+  fi
+  echo "$port"
+}
 
 port_in_use() {
   local lsof_bin

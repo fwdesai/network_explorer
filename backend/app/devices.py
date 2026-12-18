@@ -72,6 +72,14 @@ class _DeviceRecord:
     last_icmp: IcmpObservation | None = None
 
 
+def _belongs_to_interface(ip: str, networks: list) -> bool:
+    """Neighbor addresses must sit in one of the interface's current subnets (link-local excepted)."""
+    address = ipaddress.ip_address(ip)
+    if address.is_link_local:
+        return True
+    return any(address.version == net.version and address in net for net in networks)
+
+
 def _locally_administered(mac: str | None) -> bool | None:
     if mac is None:
         return None
@@ -88,6 +96,10 @@ class DeviceStore:
     def observe_snapshot(self, snapshot: NetworkSnapshot) -> None:
         kinds = {i.id: i.kind for i in snapshot.interfaces}
         contexts = {i.id: network_context(snapshot, i.id) for i in snapshot.interfaces}
+        subnets = {
+            i.id: [ipaddress.ip_network(a.network) for a in i.addresses if a.network and a.scope_kind != "link"]
+            for i in snapshot.interfaces
+        }
         with self._lock:
             for record in self._records.values():
                 record.in_cache = False
@@ -102,6 +114,8 @@ class DeviceStore:
                     continue
                 if kinds.get(neighbor.interface_id) in (None, "loopback"):
                     continue
+                if not _belongs_to_interface(neighbor.ip, subnets.get(neighbor.interface_id, [])):
+                    continue  # left over from a previous network: not evidence for the current one
                 context = contexts.get(neighbor.interface_id)
                 identity = f"mac:{neighbor.mac}" if neighbor.mac else f"ip:{neighbor.ip}"
                 key = f"{neighbor.interface_id}|{context}|{identity}"
@@ -132,9 +146,15 @@ class DeviceStore:
             self._prune()
 
     def record_probe_results(
-        self, snapshot: NetworkSnapshot, interface_id: str, results: list[DiscoveryProbeResult], job_id: str | None
+        self,
+        snapshot: NetworkSnapshot,
+        interface_id: str,
+        results: list[DiscoveryProbeResult],
+        job_id: str | None,
+        network: str | None = None,
     ) -> None:
-        context = network_context(snapshot, interface_id)
+        """Record ICMP results. ``network`` is the network context captured when the job started."""
+        context = network or network_context(snapshot, interface_id)
         with self._lock:
             for result in results:
                 if result.result == "not_attempted" or result.probed_at is None:

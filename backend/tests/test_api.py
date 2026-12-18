@@ -160,21 +160,28 @@ def test_cross_site_requests_rejected(client):
         "/api/route-lookup", content='{"destination": "192.0.2.1"}', headers={"Content-Type": "text/plain", **ORIGIN}
     )
     assert_error(response, 415, "unsupported_media_type")
-    assert (
-        client.post(
-            "/api/route-lookup", json={"destination": "192.0.2.1"}, headers={"Origin": "http://localhost:5173"}
-        ).status_code
-        == 200
+    # Outside dev mode, another local app on Vite's default port is just another foreign origin.
+    vite = {"Origin": "http://localhost:5173"}
+    assert_error(
+        client.post("/api/route-lookup", json={"destination": "192.0.2.1"}, headers=vite), 403, "forbidden_origin"
     )
 
 
-def test_cors_is_limited_to_dev_origin(client):
-    allowed = client.options(
-        "/api/health", headers={"Origin": "http://127.0.0.1:5173", "Access-Control-Request-Method": "GET"}
-    )
-    assert allowed.headers.get("access-control-allow-origin") == "http://127.0.0.1:5173"
-    denied = client.get("/api/health", headers={"Origin": "https://evil.example"})
-    assert "access-control-allow-origin" not in denied.headers
+def dev_client():
+    settings = Settings(mode="fixture", static_dir=None, dev_mode=True)
+    return TestClient(create_app(settings, poll_loop=False), base_url=BASE)
+
+
+def test_vite_origin_and_cors_only_in_dev_mode(client):
+    preflight = {"Origin": "http://127.0.0.1:5173", "Access-Control-Request-Method": "GET"}
+    assert "access-control-allow-origin" not in client.options("/api/health", headers=preflight).headers
+    with dev_client() as dev:
+        allowed = dev.options("/api/health", headers=preflight)
+        assert allowed.headers.get("access-control-allow-origin") == "http://127.0.0.1:5173"
+        vite = {"Origin": "http://localhost:5173"}
+        assert dev.post("/api/route-lookup", json={"destination": "192.0.2.1"}, headers=vite).status_code == 200
+        denied = dev.get("/api/health", headers={"Origin": "https://evil.example"})
+        assert "access-control-allow-origin" not in denied.headers
 
 
 def test_unknown_routes_and_docs(client):
@@ -200,6 +207,7 @@ def test_static_ui_serving(tmp_path):
         assert c.get("/devices").text == "<html>app</html>"  # SPA fallback
         assert c.get("/assets/app.js").text == "console.log(1)"
         assert "nope" not in c.get("/../secret.txt").text
+        assert_error(c.get("/%00"), 404, "not_found")  # invalid path bytes are a 404, not a server error
         assert_error(c.get("/api/missing"), 404, "not_found")
 
 

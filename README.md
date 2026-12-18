@@ -41,20 +41,19 @@ An internet connection is needed only for the first dependency install. After th
 ## Quick start
 
 ```bash
-git clone git@github.com:fwdesai/netowrk_explorer.git
-cd netowrk_explorer
+git clone git@github.com:fwdesai/network_explorer.git
+cd network_explorer
 ./scripts/start.sh
 ```
 
 Without GitHub SSH keys, clone over HTTPS:
 
 ```bash
-git clone https://github.com/fwdesai/netowrk_explorer.git
-cd netowrk_explorer
+git clone https://github.com/fwdesai/network_explorer.git
+cd network_explorer
 ./scripts/start.sh
 ```
 
-(The repository name really is spelled `netowrk_explorer`.)
 
 On the first run, `start.sh` does the following:
 
@@ -87,7 +86,12 @@ If anything fails, run `./scripts/doctor.sh` for a read-only check of prerequisi
 - **Devices:** the neighbor-cache inventory. Status is one of *Responded to ping*, *Observed in neighbor cache*, *No ICMP response* or *Not recently observed*.
 - **Routing:** the route inspector (enter an IP to see the interface, next hop and matching row macOS would use) plus the full table with search and filters.
 - **Subnet View:** an address grid for a local IPv4 subnet, shown one /24 at a time. Cells show self, gateway, responded, observed or unknown.
-- **Discover local devices:** opt-in only. Choose an interface and range, check the address count, then press **Start discovery**. The server allows only RFC 1918 private IPv4 ranges that are directly connected to a non-tunnel interface and on-link in the routing table, up to 256 addresses (larger subnets must be split into a /24 or smaller). It sends one ICMP echo per address, at most 20 per second and 8 at a time, runs one job at a time, and lets you cancel. Eligibility is checked again before probing and every couple of seconds during the job, so a network change stops the scan. Nothing scans automatically, including when you join a new network. Only scan networks you are authorized to inspect.
+- **Discover local devices:** opt-in only. Choose an interface and range, check the address count, then press **Start discovery**.
+  - The server allows only RFC 1918 private IPv4 ranges on a **Wi-Fi or Ethernet** interface. VPN, tunnel, overlay (for example ZeroTier `feth`), bridge and unrecognized adapters are excluded.
+  - The range must be directly connected and on-link in the routing table, up to 256 addresses. Larger subnets must be split into a /24 or smaller.
+  - It sends one ICMP echo per address, at most 20 per second and 8 at a time, runs one job at a time, and lets you cancel.
+  - Interface and route data must be current. It is re-collected right before probing and every few seconds during the job. If this Mac's address or MAC, the gateway's address or MAC, or the SSID changes, the scan stops and its results are not attributed to the new network, even if it reuses the same subnet.
+  - Nothing scans automatically, including when you join a new network. Only scan networks you are authorized to inspect.
 - **Resolve gateway:** when the gateway MAC is `Unresolved`, this sends one ping to the gateway and re-reads the neighbor cache.
 
 ## Demo mode
@@ -147,7 +151,7 @@ The macOS integration tests run the real collectors and check that this OS relea
 
 ## Privacy and security
 
-- The server binds to `127.0.0.1` only. A Host-header check blocks DNS rebinding, and state-changing requests and WebSocket connections from other origins are rejected. CORS is limited to the local Vite dev origin.
+- The server binds to `127.0.0.1` only. A Host-header check blocks DNS rebinding, and state-changing requests and WebSocket connections from other origins are rejected. The Vite dev-server origin (port 5173) is trusted, and CORS enabled, only when running `./scripts/dev.sh`.
 - Everything stays in memory. Nothing is written to disk and nothing is persisted between runs.
 - There is no telemetry, no analytics, no accounts, no cloud backend, and no external lookups (no vendor/OUI or geolocation services). FastAPI depends on the `opentelemetry-api` package, but no SDK or exporter is installed, so it does nothing. The bundled API docs page is disabled because it would load assets from a CDN. The OpenAPI schema is still available at `/api/openapi.json`.
 - Logs contain collector status changes only. They never include MAC addresses, SSIDs, routing tables or snapshots. Raw command output is held in memory only with `NETWORK_EXPLORER_DEBUG=1`.

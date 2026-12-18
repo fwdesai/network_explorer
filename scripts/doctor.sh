@@ -52,8 +52,13 @@ if is_macos; then
 fi
 
 echo "Project"
-PORT="$(backend_port)"
-if port_in_use "$PORT"; then note "Port $PORT is in use (Network Explorer may already be running; or set NETWORK_EXPLORER_PORT)"; else ok "Port $PORT is free"; fi
+if ! PORT="$(backend_port 2>/dev/null)"; then
+  bad "NETWORK_EXPLORER_PORT='${NETWORK_EXPLORER_PORT:-}' is not a valid port (1024-65535)"
+elif port_in_use "$PORT"; then
+  note "Port $PORT is in use (Network Explorer may already be running; or set NETWORK_EXPLORER_PORT)"
+else
+  ok "Port $PORT is free"
+fi
 if [ -x "$VENV_PY" ]; then ok ".venv exists ($("$VENV_PY" --version 2>&1))"; else note ".venv not created yet (start.sh creates it)"; fi
 if [ -d "$FRONTEND_DIR/node_modules" ]; then ok "frontend/node_modules installed"; else note "frontend dependencies not installed yet (start.sh runs npm ci)"; fi
 if [ -f "$FRONTEND_DIR/dist/index.html" ]; then ok "web UI built"; else note "web UI not built yet (start.sh builds it)"; fi

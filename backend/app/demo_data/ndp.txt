@@ -1,0 +1,10 @@
+Neighbor                                Linklayer Address  Netif Expire    St Flgs Prbs
+2001:db8:10::1                          2:0:5e:10:0:1        en7 23h59m50s S  R   
+2001:db8:10::10                         2:4e:58:0:0:7        en7 permanent R      
+2001:db8:10::a1b2                       2:4e:58:0:0:7        en7 permanent R      
+fe80::1%lo0                             (incomplete)         lo0 permanent R      
+fe80::5e:10ff:fe00:1%en7                2:0:5e:10:0:1        en7 8s        R  R   
+fe80::4e:58ff:fe00:7%en7                2:4e:58:0:0:7        en7 permanent R      
+fe80::20:1%en7                          2:0:5e:10:0:20       en7 23h58m12s S      
+fe80::4e:58ff:fe00:a0%awdl0             2:4e:58:0:0:a0     awdl0 permanent R      
+fe80::c0de:1%utun3                      (incomplete)       utun3 permanent R      

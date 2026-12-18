@@ -1,0 +1,7 @@
+Hardware Port: AirPort
+Ethernet Address: 0:0:5e:0:53:2
+Device: en1
+
+Hardware Port: USB 10/100/1000 LAN
+Device: en7
+Ethernet Address: 00:00:5e:00:53:07

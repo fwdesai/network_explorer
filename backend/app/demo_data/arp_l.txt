@@ -1,0 +1,7 @@
+Neighbor                Linklayer Address Expire(O) Expire(I)          Netif Refs Prbs
+192.0.2.1               2:0:5e:10:0:1     19m40s    19m21s         en7    1
+192.0.2.20              2:0:5e:10:0:20    15m12s    15m12s         en7    1
+192.0.2.21              2:0:5e:10:0:21    expired   expired        en7    1
+192.0.2.33              (incomplete)      (none)    (none)         en7
+192.0.2.255             ff:ff:ff:ff:ff:ff (none)    (none)         en7
+224.0.0.251             1:0:5e:0:0:fb     (none)    (none)         en7

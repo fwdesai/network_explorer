@@ -1,0 +1,19 @@
+# Shared lint/format settings for backend/ and scripts/.
+line-length = 120
+target-version = "py311"
+# First-party roots, so import sorting treats `app` (and test helpers) as local code.
+src = ["backend", "backend/tests"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "RUF"]
+ignore = [
+  "E501",   # long strings; the formatter enforces line length for code
+  "S101",   # assert is fine in tests
+  "S603",   # subprocess without shell: commands are allowlisted absolute paths
+  "RUF001", # ambiguous unicode characters in strings (ellipsis in UI messages)
+  "RUF012",
+]
+
+[lint.per-file-ignores]
+"backend/tests/*" = ["S", "B011"]
+"scripts/*" = ["S"]

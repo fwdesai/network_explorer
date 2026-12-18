@@ -1,0 +1,7 @@
+   route to: 2001:db8:30::99
+destination: 2001:db8:30::
+       mask: ffff:ffff:ffff:ffff::
+  interface: en0
+      flags: <UP,DONE,CLONING>
+ recvpipe  sendpipe  ssthresh  rtt,msec    rttvar  hopcount      mtu     expire
+       0         0         0         0         0         0      1500         0 

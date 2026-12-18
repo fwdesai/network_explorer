@@ -1,0 +1,7 @@
+   route to: 198.51.100.200
+destination: default
+       mask: default
+  interface: utun2
+      flags: <UP,DONE,CLONING,STATIC,GLOBAL>
+ recvpipe  sendpipe  ssthresh  rtt,msec    rttvar  hopcount      mtu     expire
+       0         0         0         0         0         0      1400         0 

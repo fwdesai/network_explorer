@@ -1,0 +1,22 @@
+<dictionary> {
+  BSSID : <redacted>
+  IPv4 : <array> {
+    0 : <dictionary> {
+      Addresses : <array> {
+        0 : 192.0.2.44
+      }
+      DHCP : <dictionary> {
+        Packet : op = BOOTREPLY
+htype = 1
+yiaddr = 192.0.2.44
+router (ip_mult): {192.0.2.1}
+SSID : NotTheRealSSID
+
+      }
+    }
+  }
+  InterfaceType : WiFi
+  LinkStatusActive : TRUE
+  SSID : DemoNet Upstairs
+  Security : WPA2_PSK
+}

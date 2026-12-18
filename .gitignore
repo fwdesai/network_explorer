@@ -1,0 +1,40 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+.vite/
+
+# Environment files (an optional, safe template may be committed explicitly)
+.env
+.env.*
+!.env.example
+
+# Logs, caches, local databases, and captured network data
+*.log
+logs/
+*.sqlite
+*.sqlite3
+*.db
+captures/
+snapshots/
+*.snapshot.json
+raw-output/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp

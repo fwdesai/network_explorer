@@ -1,0 +1,24 @@
+[project]
+name = "network-explorer"
+version = "0.1.0"
+description = "Local macOS network observability dashboard (backend)"
+requires-python = ">=3.11"
+readme = "../README.md"
+# Exact, tested pins live in requirements.txt / requirements-dev.txt.
+dependencies = [
+  "fastapi>=0.168",
+  "pydantic>=2.14",
+  "uvicorn>=0.58",
+  "websockets>=17",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9", "httpx2>=2.18", "ruff>=0.17"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+  "macos: runs real macOS system commands (read-only); skipped on other platforms",
+]
+filterwarnings = ["error::DeprecationWarning:app.*"]

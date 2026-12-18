@@ -96,6 +96,10 @@ class DeviceStore:
             for neighbor in snapshot.neighbors:
                 if neighbor.is_self or neighbor.is_multicast or neighbor.is_broadcast or neighbor.interface_id is None:
                     continue
+                if neighbor.mac is None:
+                    # An incomplete entry only means macOS tried to resolve the address and got no
+                    # link-layer reply (pings to unused addresses create many). Not evidence of a device.
+                    continue
                 if kinds.get(neighbor.interface_id) in (None, "loopback"):
                     continue
                 context = contexts.get(neighbor.interface_id)

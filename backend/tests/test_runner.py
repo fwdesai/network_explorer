@@ -80,3 +80,27 @@ def test_default_allowlist_uses_absolute_paths():
     from app.collectors.runner import MACOS_COMMANDS
 
     assert all(os.path.isabs(path) for path in MACOS_COMMANDS.values())
+
+
+def test_ping_probe_arguments():
+    from app.collectors.fixture import FileFixtureRunner
+    from app.collectors.macos import MacOSProber
+
+    class RecordingRunner(FileFixtureRunner):
+        def run(self, name, args, timeout):
+            result = super().run(name, args, timeout)
+            result.status, result.returncode = "nonzero_exit", 2  # no reply
+            return result
+
+    from pathlib import Path
+
+    runner = RecordingRunner(Path("/nonexistent"))
+    prober = MacOSProber(runner)
+    assert prober.probe("10.20.30.40", "en5", 1000).result == "did_not_respond"
+    name, *args = runner.calls[-1]
+    assert name == "ping" and args[:4] == ["-n", "-q", "-c", "1"]
+    assert args[args.index("-W") + 1] == "1000" and args[args.index("-b") + 1] == "en5" and args[-1] == "10.20.30.40"
+    prober.probe("fe80::1", "en5", 1000)
+    name, *args = runner.calls[-1]
+    assert name == "ping6" and args[args.index("-B") + 1] == "en5" and args[-1] == "fe80::1%en5"
+    assert prober.probe("10.20.30.40", "en5; rm", 1000).result == "error"  # invalid interface never reaches a command

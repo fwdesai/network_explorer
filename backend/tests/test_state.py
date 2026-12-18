@@ -174,3 +174,18 @@ async def test_discovery_results_flow_into_devices():
     assert results["192.0.2.20"].mac == "02:00:5e:10:00:20"
     peer = next(d for d in service.devices if any(a.ip == "192.0.2.20" for a in d.addresses))
     assert peer.observation_status == "responded_to_ping" and "icmp" in peer.sources
+
+
+@pytest.mark.anyio
+async def test_polling_slows_down_without_viewers_and_resumes_for_a_new_one(monkeypatch):
+    import app.state as state_module
+
+    service, _ = make_service()
+    await service.start()
+    assert service._interval(5.0) == 5.0
+    service._last_viewer_at -= state_module.IDLE_AFTER_SECONDS + 1
+    assert service._interval(5.0) == 5.0 * state_module.IDLE_FACTOR
+    service._next_due["core"] = 10**9
+    queue = service.subscribe()
+    assert service._interval(5.0) == 5.0 and service._next_due["core"] < 10**9
+    service.unsubscribe(queue)

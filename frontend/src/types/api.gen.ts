@@ -415,7 +415,7 @@ export interface RouteInfo {
   /** No gateway flag: destination is reached directly on the link */
   is_on_link: boolean;
   is_host: boolean;
-  /** Cloned ARP/NDP host entry whose gateway is a link-layer address */
+  /** ARP/NDP neighbor host entry: gateway is a MAC (resolved) or link#N (unresolved) */
   is_link_layer_entry: boolean;
   is_multicast: boolean;
   is_loopback: boolean;

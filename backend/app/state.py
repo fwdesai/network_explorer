@@ -59,6 +59,10 @@ from app.snapshot import build_snapshot
 logger = logging.getLogger(__name__)
 
 STALE_FACTOR = 3.0
+# Adaptive polling: with no browser connected for a while, collect less often to avoid needless
+# subprocess churn. A new viewer triggers an immediate collection and the normal cadence.
+IDLE_FACTOR = 3.0
+IDLE_AFTER_SECONDS = 30.0
 ROUTE_LOOKUP_NOTE = (
     "This is the route macOS selects for this destination (a kernel routing-table lookup). "
     "No packet was sent, and it does not show whether the destination is reachable."
@@ -156,6 +160,7 @@ class NetworkStateService:
         self._wake = asyncio.Event()
         self._last_refresh = 0.0
         self._next_due = {"core": 0.0, "neighbors": 0.0, "wifi": 0.0}
+        self._last_viewer_at = time.monotonic()
         self.device_store = DeviceStore()
         intervals = {
             **dict.fromkeys(CORE_FEATURES, settings.poll_seconds),
@@ -221,18 +226,25 @@ class NetworkStateService:
 
     # -- collection ------------------------------------------------------------------------
 
+    def _interval(self, seconds: float) -> float:
+        if self._subscribers:
+            self._last_viewer_at = time.monotonic()
+            return seconds
+        idle = time.monotonic() - self._last_viewer_at > IDLE_AFTER_SECONDS
+        return seconds * IDLE_FACTOR if idle else seconds
+
     async def collect(self, *, core: bool = False, neighbors: bool = False, wifi: bool = False) -> bool:
         async with self._collect_lock:
             if core:
                 result = await asyncio.to_thread(self.collector.collect_core)
                 self._core = self._merge_core(self._core, result)
                 self._record(result.features, result.collected_at)
-                self._next_due["core"] = time.monotonic() + self.settings.poll_seconds
+                self._next_due["core"] = time.monotonic() + self._interval(self.settings.poll_seconds)
             if neighbors:
                 result = await asyncio.to_thread(self.collector.collect_neighbors)
                 self._neighbors = result
                 self._record(result.features, result.collected_at)
-                self._next_due["neighbors"] = time.monotonic() + self.settings.neighbor_poll_seconds
+                self._next_due["neighbors"] = time.monotonic() + self._interval(self.settings.neighbor_poll_seconds)
             if wifi:
                 names = (
                     parsers.wifi_interface_names(self._core.hardware_ports, self._core.interfaces) if self._core else []
@@ -240,7 +252,7 @@ class NetworkStateService:
                 result = await asyncio.to_thread(self.collector.collect_wifi, names)
                 self._wifi = result
                 self._record(result.features, result.collected_at)
-                self._next_due["wifi"] = time.monotonic() + self.settings.wifi_poll_seconds
+                self._next_due["wifi"] = time.monotonic() + self._interval(self.settings.wifi_poll_seconds)
             return await self._rebuild()
 
     def _record(self, features: dict[str, FeatureResult], at: datetime) -> None:
@@ -400,7 +412,12 @@ class NetworkStateService:
 
     def subscribe(self) -> asyncio.Queue[str]:
         queue: asyncio.Queue[str] = asyncio.Queue(maxsize=32)
+        idle = not self._subscribers and time.monotonic() - self._last_viewer_at > IDLE_AFTER_SECONDS
         self._subscribers.add(queue)
+        self._last_viewer_at = time.monotonic()
+        if idle:  # data may be up to IDLE_FACTOR intervals old: refresh now for the new viewer
+            self._next_due["core"] = self._next_due["neighbors"] = time.monotonic()
+            self._wake.set()
         return queue
 
     def unsubscribe(self, queue: asyncio.Queue[str]) -> None:

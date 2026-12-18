@@ -161,7 +161,7 @@ The macOS integration tests run the real collectors and check that this OS relea
 - **Gateway MAC:** available only from the ARP/NDP caches. Gateways reached through tunnels have none (*Not applicable*).
 - **Discovery** is IPv4 ICMP only. Many devices ignore ping, and some networks isolate clients, so replies may arrive without a visible MAC. No port scanning, name resolution, mDNS or vendor lookups (planned as future work).
 - **Hostnames** are not resolved in v1, and device types are never guessed.
-- **Refresh:** polling every 5 s (interfaces/routes), 10 s (neighbors) and 60 s (Wi-Fi). The UI shows when each source last succeeded and stops saying "Live" when collection is stale or failing.
+- **Refresh:** polling every 5 s (interfaces/routes), 10 s (neighbors) and 60 s (Wi-Fi). With no browser connected for 30 s, polling slows to a third of that rate; it speeds back up when a page connects. The UI shows when each source last succeeded and stops saying "Live" when collection is stale or failing.
 - macOS command formats change between releases. Unexpected output becomes a partial snapshot plus warnings, never invented data.
 
 ## Troubleshooting

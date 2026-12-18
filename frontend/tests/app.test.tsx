@@ -72,7 +72,7 @@ describe("Network Explorer UI", () => {
     expect(within(map).getByText("Demo Mac")).toBeInTheDocument();
     expect(within(map).getByText("192.0.2.1")).toBeInTheDocument();
     expect(within(map).getByText("192.0.2.20 +1")).toBeInTheDocument();
-    expect(within(map).getByText("192.0.2.33")).toBeInTheDocument();
+    expect(within(map).queryByText("192.0.2.33")).not.toBeInTheDocument(); // incomplete ARP entry is not a device
     expect(screen.getByRole("region", { name: "Map legend" })).toHaveTextContent("seen on the same link (ARP/NDP)");
   });
 
@@ -256,7 +256,9 @@ describe("Network Explorer UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Devices" }));
     const table = screen.getByRole("table");
     expect(within(table).getAllByText("Observed in neighbor cache").length).toBeGreaterThan(0);
-    expect(within(table).getByText("192.0.2.33")).toBeInTheDocument();
-    expect(within(table).getAllByText("Unknown").length).toBeGreaterThan(0); // MAC not observed, not invented
+    expect(within(table).queryByText("192.0.2.33")).not.toBeInTheDocument();
+    const unresolved = screen.getByText(/Unresolved neighbor-cache entries \(1\)/).closest("details") as HTMLElement;
+    expect(unresolved).toHaveTextContent("192.0.2.33");
+    expect(unresolved).toHaveTextContent("not evidence that a device exists");
   });
 });

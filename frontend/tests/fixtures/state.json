@@ -150,43 +150,6 @@
       "sources": [
         "arp"
       ]
-    },
-    {
-      "addresses": [
-        {
-          "family": "ipv4",
-          "in_neighbor_cache": true,
-          "ip": "192.0.2.33",
-          "last_observed_at": "2026-01-01T12:00:00Z",
-          "neighbor_state": "incomplete",
-          "scope": null,
-          "sources": [
-            "arp"
-          ]
-        }
-      ],
-      "evidence": [
-        "neighbor_cache"
-      ],
-      "first_observed_at": "2026-01-01T12:00:00Z",
-      "hostname": null,
-      "in_current_neighbor_cache": true,
-      "in_current_network": true,
-      "interface_id": "en7",
-      "key": "en7|192.0.2.0/24|ip:192.0.2.33",
-      "label": "Observed device",
-      "label_basis": "Identified only by observed addresses; name and device-type identification are not attempted.",
-      "label_confidence": "low",
-      "last_icmp": null,
-      "last_observed_at": "2026-01-01T12:00:00Z",
-      "mac": null,
-      "mac_locally_administered": null,
-      "network": "192.0.2.0/24",
-      "observation_status": "observed_in_neighbor_cache",
-      "roles": [],
-      "sources": [
-        "arp"
-      ]
     }
   ],
   "discovery": null,
@@ -386,18 +349,6 @@
         "source": "if:en7",
         "source_reference": "arp -an",
         "target": "dev:en7|192.0.2.0/24|mac:02:00:5e:10:00:21"
-      },
-      {
-        "default_visible": true,
-        "evidence_kind": "neighbor_cache",
-        "explanation": "Present in the ARP cache for en7: this address was on the same link recently. Not a physical wire, a Wi-Fi association, or proof the device is online now.",
-        "id": "e:en7:dev:en7|192.0.2.0/24|ip:192.0.2.33",
-        "label": null,
-        "line_style": "dashed",
-        "route_ids": [],
-        "source": "if:en7",
-        "source_reference": "arp -an",
-        "target": "dev:en7|192.0.2.0/24|ip:192.0.2.33"
       }
     ],
     "nodes": [
@@ -587,20 +538,6 @@
         "label": "192.0.2.21",
         "status": "active",
         "sublabel": "02:00:5e:10:00:21",
-        "type": "device"
-      },
-      {
-        "badges": [
-          "Unresolved"
-        ],
-        "default_visible": true,
-        "entity_id": "en7|192.0.2.0/24|ip:192.0.2.33",
-        "hidden_count": null,
-        "id": "dev:en7|192.0.2.0/24|ip:192.0.2.33",
-        "interface_id": "en7",
-        "label": "192.0.2.33",
-        "status": "active",
-        "sublabel": "MAC unknown",
         "type": "device"
       }
     ]
@@ -1717,7 +1654,7 @@
         "interface_id": "en7",
         "is_default": false,
         "is_host": true,
-        "is_link_layer_entry": false,
+        "is_link_layer_entry": true,
         "is_loopback": false,
         "is_multicast": false,
         "is_on_link": true,
@@ -2065,7 +2002,7 @@
         "interface_id": "lo0",
         "is_default": false,
         "is_host": true,
-        "is_link_layer_entry": true,
+        "is_link_layer_entry": false,
         "is_loopback": true,
         "is_multicast": false,
         "is_on_link": true,
@@ -2093,7 +2030,7 @@
         "interface_id": "lo0",
         "is_default": false,
         "is_host": true,
-        "is_link_layer_entry": true,
+        "is_link_layer_entry": false,
         "is_loopback": true,
         "is_multicast": false,
         "is_on_link": true,
@@ -2267,7 +2204,7 @@
         "interface_id": "lo0",
         "is_default": false,
         "is_host": true,
-        "is_link_layer_entry": true,
+        "is_link_layer_entry": false,
         "is_loopback": true,
         "is_multicast": false,
         "is_on_link": true,
@@ -2354,7 +2291,7 @@
         "interface_id": "lo0",
         "is_default": false,
         "is_host": true,
-        "is_link_layer_entry": true,
+        "is_link_layer_entry": false,
         "is_loopback": true,
         "is_multicast": false,
         "is_on_link": true,

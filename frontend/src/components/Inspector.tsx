@@ -463,7 +463,10 @@ export function RouteDetail({ route, bundle }: { route: RouteInfo; bundle: State
   const notes: string[] = [];
   if (route.is_selected_default) notes.push("This is the default route the kernel selects for unscoped traffic.");
   else if (route.is_default && route.is_scoped) notes.push("Interface-scoped default: used only for traffic bound to this interface.");
-  if (route.is_link_layer_entry) notes.push("Cloned ARP/NDP host entry: records a neighbor's link-layer address; not a router.");
+  if (route.is_link_layer_entry && route.gateway_kind === "link")
+    notes.push("Unresolved ARP/NDP entry: macOS tried to reach this neighbor and has no link-layer address for it.");
+  else if (route.is_link_layer_entry)
+    notes.push("Cloned ARP/NDP host entry: records a neighbor's link-layer address; not a router.");
   if (route.is_on_link && !route.is_link_layer_entry) notes.push("On-link: destinations are reached directly on the interface.");
   return (
     <>

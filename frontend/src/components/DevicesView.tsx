@@ -16,6 +16,7 @@ const STATUS_TONE = {
 export function DevicesView() {
   const now = useNow(5000);
   const devices = useStore((s) => s.bundle?.devices ?? []);
+  const neighbors = useStore((s) => s.bundle?.snapshot.neighbors ?? []);
   const selection = useStore((s) => s.selection);
   const select = useStore((s) => s.select);
   const discovery = useStore((s) => s.discovery);
@@ -36,6 +37,9 @@ export function DevicesView() {
   }, [devices, query, currentOnly]);
 
   const selectedKey = selection?.kind === "device" ? selection.key : null;
+  const unresolved = neighbors
+    .filter((n) => !n.mac && !n.is_self && !n.is_multicast && !n.is_broadcast)
+    .sort((a, b) => compareIp(a.ip, b.ip));
 
   return (
     <section className="devices" aria-label="Device inventory">
@@ -89,6 +93,25 @@ export function DevicesView() {
           </table>
         </div>
       )}
+      {unresolved.length ? (
+        <details className="unresolved">
+          <summary>
+            Unresolved neighbor-cache entries ({unresolved.length})
+          </summary>
+          <p className="muted small">
+            macOS tried to resolve these addresses and got no link-layer reply (pinging unused addresses creates many). They are
+            not evidence that a device exists, so they are not listed as devices.
+          </p>
+          <ul className="unresolved-list mono small">
+            {unresolved.map((n) => (
+              <li key={n.id}>
+                {n.ip}
+                {n.scope ? `%${n.scope}` : ""} <span className="muted">· {n.source.toUpperCase()} · {n.interface_id} · {n.state}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </section>
   );
 }

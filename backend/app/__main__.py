@@ -46,10 +46,11 @@ def main() -> int:
         print("Note: live collection requires macOS. Use NETWORK_EXPLORER_MODE=fixture for demo data.", file=sys.stderr)
 
     mode = "DEMO DATA (fixture mode)" if settings.is_fixture else "live macOS collectors"
-    print(
-        f"\n  Network Explorer ({mode})\n  Open http://{BIND_HOST}:{settings.port}/ in your browser. Press Ctrl+C to stop.\n",
-        flush=True,
-    )
+    if reload:
+        hint = f"API on http://{BIND_HOST}:{settings.port}/api (dev mode: use the Vite URL printed by dev.sh)"
+    else:
+        hint = f"Open http://{BIND_HOST}:{settings.port}/ in your browser. Press Ctrl+C to stop."
+    print(f"\n  Network Explorer ({mode})\n  {hint}\n", flush=True)
 
     if reload:
         uvicorn.run(
@@ -60,6 +61,7 @@ def main() -> int:
             reload=True,
             reload_dirs=[os.path.dirname(os.path.abspath(__file__))],
             log_level="info",
+            access_log=False,
         )
     else:
         from app.main import create_app

@@ -105,7 +105,9 @@ class RouteInfo(ApiModel):
     is_selected_default: bool = Field(description="The default route the kernel selects for unscoped traffic")
     is_on_link: bool = Field(description="No gateway flag: destination is reached directly on the link")
     is_host: bool
-    is_link_layer_entry: bool = Field(description="Cloned ARP/NDP host entry whose gateway is a link-layer address")
+    is_link_layer_entry: bool = Field(
+        description="ARP/NDP neighbor host entry: gateway is a MAC (resolved) or link#N (unresolved)"
+    )
     is_multicast: bool
     is_loopback: bool
     has_expiry: bool

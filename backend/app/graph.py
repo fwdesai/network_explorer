@@ -268,8 +268,6 @@ def _device_node(device: DeviceInfo, visible: bool) -> GraphNode:
         badges.append("No ICMP response")
     if "ipv6_router" in device.roles:
         badges.append("IPv6 router")
-    if any(a.neighbor_state == "incomplete" for a in device.addresses) and device.mac is None:
-        badges.append("Unresolved")
     status = {
         "responded_to_ping": "active",
         "observed_in_neighbor_cache": "active",

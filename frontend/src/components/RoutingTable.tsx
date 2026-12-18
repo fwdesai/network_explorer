@@ -12,7 +12,10 @@ function routeNotes(route: RouteInfo) {
   const notes: { text: string; tone: "accent" | "neutral" | "info" }[] = [];
   if (route.is_selected_default) notes.push({ text: "Default (kernel-selected)", tone: "accent" });
   else if (route.is_default) notes.push({ text: route.is_scoped ? "Scoped default" : "Default", tone: "neutral" });
-  if (route.is_link_layer_entry) notes.push({ text: route.family === "ipv4" ? "ARP entry" : "NDP entry", tone: "neutral" });
+  if (route.is_link_layer_entry) {
+    const kind = route.family === "ipv4" ? "ARP entry" : "NDP entry";
+    notes.push({ text: route.gateway_kind === "link" ? `${kind} (unresolved)` : kind, tone: "neutral" });
+  }
   else if (route.is_on_link && !route.is_host) notes.push({ text: "On-link", tone: "info" });
   if (route.is_multicast) notes.push({ text: "Multicast", tone: "neutral" });
   return notes;

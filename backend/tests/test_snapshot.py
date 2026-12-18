@@ -54,6 +54,10 @@ def test_demo_routes_and_selected_defaults(demo_snapshot):
     assert loopback.gateway_kind == "local" and loopback.is_loopback
     ll_entry = next(r for r in demo_snapshot.routes if r.destination == "192.0.2.20")
     assert ll_entry.is_link_layer_entry and ll_entry.has_expiry
+    unresolved = next(r for r in demo_snapshot.routes if r.destination == "192.0.2.33")
+    assert unresolved.is_link_layer_entry and unresolved.gateway_kind == "link"
+    own = next(r for r in demo_snapshot.routes if r.destination == "2001:db8:10::10")
+    assert own.interface_id == "lo0" and not own.is_link_layer_entry  # this Mac's own address
     assert len({r.id for r in demo_snapshot.routes}) == len(demo_snapshot.routes)
 
 
@@ -125,7 +129,7 @@ def test_ipv6_only_without_ipv4_default():
     runner.overrides[("route", "-n", "get", "-inet6", "default")] = DEFAULT6_EN0
     snapshot = snapshot_from(runner)
     assert not any(r.is_selected_default for r in snapshot.routes if r.family == "ipv4")
-    assert any(w.code == "no_default_route_ipv4" and w.severity == "info" for w in snapshot.warnings)
+    assert any(w.code == "no_default_route_ipv4" and w.severity == "warning" for w in snapshot.warnings)
     selected6 = [g for g in snapshot.gateways if g.is_selected_default]
     assert [(g.ip, g.scope, g.mac_status) for g in selected6] == [("fe80::200:5eff:fe00:5301", "en0", "available")]
 

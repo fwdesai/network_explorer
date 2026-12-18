@@ -66,6 +66,14 @@ function defaultSelection(bundle: StateBundle): Selection | null {
   return preferred ? { kind: "interface", id: preferred.id } : { kind: "host" };
 }
 
+const VIEWS: View[] = ["overview", "devices", "routing", "subnet"];
+
+/** The current view is mirrored in the URL hash (#devices) so it survives reloads and can be linked. */
+export function viewFromHash(hash: string): View {
+  const candidate = hash.replace(/^#\/?/, "") as View;
+  return VIEWS.includes(candidate) ? candidate : "overview";
+}
+
 export const useStore = create<AppState>((set, get) => ({
   connection: "connecting",
   bundle: null,
@@ -76,7 +84,7 @@ export const useStore = create<AppState>((set, get) => ({
   discovery: null,
   selection: null,
   autoSelected: false,
-  view: "overview",
+  view: typeof window === "undefined" ? "overview" : viewFromHash(window.location.hash),
   showAllInterfaces: false,
   draggedPositions: {},
   layoutCache: {},

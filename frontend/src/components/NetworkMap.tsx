@@ -17,7 +17,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ChevronDown, ChevronRight, LayoutGrid } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useHighlights } from "../hooks/useHighlights";
 import { LINE_STYLE_LABEL } from "../lib/format";
 import { computeLayout } from "../lib/layout";
@@ -269,7 +269,18 @@ export function NetworkMap() {
     [graphEdges, visibleIds, highlights, selection],
   );
 
-  const onNodesChange: OnNodesChange<MapNode> = useCallback((changes) => setRfNodes((nodes) => changes.applyTo(nodes)), []);
+  // Keyboard selection (focus a node, press Enter) arrives as a "select" change; mirror it into the store.
+  const nodesById = useRef(new Map<string, GraphNode>());
+  nodesById.current = new Map(visibleNodes.map((n) => [n.id, n]));
+  const onNodesChange: OnNodesChange<MapNode> = useCallback(
+    (changes) => {
+      setRfNodes((nodes) => changes.applyTo(nodes));
+      const picked = changes.getByType("select").find((change) => change.selected);
+      const node = picked ? nodesById.current.get(picked.id) : undefined;
+      if (node) select(selectionForNode(node));
+    },
+    [select],
+  );
 
   if (!bundle) return null;
   const hiddenCount = (graphNodes?.length ?? 0) - visibleNodes.length;

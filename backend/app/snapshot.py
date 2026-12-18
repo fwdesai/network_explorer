@@ -172,7 +172,7 @@ def build_snapshot(
                     code=f"no_default_route_{family}",
                     message=f"No unscoped {label} default route: {label} traffic to other networks has no default next hop.",
                     feature="default_route",
-                    severity="info",
+                    severity="warning" if family == "ipv4" else "info",
                 )
             )
         elif selection.method == "route_get_unmatched":
@@ -351,7 +351,12 @@ def _build_routes(
                 is_selected_default=False,
                 is_on_link="G" not in flags,
                 is_host="H" in flags or pr.prefix_length == full,
-                is_link_layer_entry="L" in flags and pr.gateway_kind == "mac",
+                # ARP/NDP neighbor host entry (resolved: MAC gateway; unresolved: link#N). Routes for this
+                # Mac's own addresses live on the loopback interface and are not neighbor entries.
+                is_link_layer_entry="L" in flags
+                and "H" in flags
+                and pr.gateway_kind in ("mac", "link")
+                and not (pr.interface or "").startswith("lo"),
                 is_multicast="m" in flags or is_multicast_dest,
                 is_loopback=is_loopback_dest or (pr.interface or "").startswith("lo"),
                 has_expiry=bool(pr.expire_raw and pr.expire_raw.isdigit()),
@@ -538,6 +543,7 @@ def _resolve_gateway_mac(
         if (
             candidate.family == route.family
             and candidate.is_link_layer_entry
+            and candidate.gateway_kind == "mac"
             and candidate.destination == route.gateway
             and candidate.interface_id == route.interface_id
             and candidate.gateway

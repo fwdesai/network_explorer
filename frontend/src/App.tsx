@@ -1,4 +1,5 @@
 import { Loader2 } from "lucide-react";
+import { useEffect } from "react";
 import { DevicesView } from "./components/DevicesView";
 import { DiscoveryDialog } from "./components/DiscoveryDialog";
 import { Inspector } from "./components/Inspector";
@@ -10,12 +11,26 @@ import { StatusBanner } from "./components/StatusBanner";
 import { SubnetView } from "./components/SubnetView";
 import { Toolbar } from "./components/Toolbar";
 import { useLiveState } from "./hooks/useLiveState";
-import { useStore } from "./store";
+import { useStore, viewFromHash } from "./store";
 
 export function App() {
   useLiveState();
   const hasData = useStore((s) => s.bundle !== null);
   const view = useStore((s) => s.view);
+  const setView = useStore((s) => s.setView);
+
+  useEffect(() => {
+    const target = view === "overview" ? window.location.pathname : `#${view}`;
+    if (viewFromHash(window.location.hash) !== view || (view === "overview" && window.location.hash)) {
+      window.history.replaceState(null, "", target);
+    }
+  }, [view]);
+
+  useEffect(() => {
+    const onHash = () => setView(viewFromHash(window.location.hash));
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [setView]);
 
   return (
     <div className="app">

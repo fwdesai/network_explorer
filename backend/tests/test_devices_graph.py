@@ -42,9 +42,9 @@ def test_demo_devices_identity_and_labels(demo_snapshot):
     assert peer.label == "Observed device" and peer.label_confidence == "low" and peer.hostname is None
     assert peer.observation_status == "observed_in_neighbor_cache" and peer.in_current_network
 
-    unresolved = by_first_ip["192.0.2.33"]
-    assert unresolved.mac is None and unresolved.addresses[0].neighbor_state == "incomplete"
-    assert unresolved.key.endswith("ip:192.0.2.33")
+    # An incomplete ARP entry stays in the raw neighbor list but is not evidence that a device exists.
+    assert "192.0.2.33" not in by_first_ip
+    assert any(n.ip == "192.0.2.33" and n.state == "incomplete" for n in demo_snapshot.neighbors)
 
     assert not any(a.ip in ("192.0.2.10", "2001:db8:10::10") for d in devices for a in d.addresses)  # never "self"
     assert not any(a.ip in ("192.0.2.255", "224.0.0.251") for d in devices for a in d.addresses)  # broadcast/multicast
@@ -194,3 +194,17 @@ def test_large_neighbor_tables_are_grouped():
     (group,) = [n for n in graph.nodes if n.type == "device_group"]
     candidates = [d for d in devices if d.interface_id == "en7" and "default_gateway" not in d.roles]
     assert group.hidden_count == len(candidates) - MAX_DEVICES_PER_INTERFACE > 0
+
+
+def test_incomplete_entries_after_a_scan_do_not_become_devices():
+    runner = runner_with()
+    unused = "\n".join(f"? (192.0.2.{i}) at (incomplete) on en7 ifscope [ethernet]" for i in range(100, 140))
+    runner.overrides[("arp", "-an")] = (runner.directory / "arp.txt").read_text() + unused + "\n"
+    snapshot = snapshot_from(runner)
+    store = DeviceStore()
+    store.record_probe_results(
+        snapshot, "en7", [probe(f"192.0.2.{i}", "did_not_respond") for i in range(100, 140)], "job"
+    )
+    store.observe_snapshot(snapshot)
+    ips = {a.ip for d in store.devices(snapshot, NOW) for a in d.addresses}
+    assert not any(ip.startswith("192.0.2.1") and ip != "192.0.2.1" for ip in ips)

@@ -8,7 +8,6 @@ import threading
 import time
 
 import pytest
-from conftest import WIRED_VPN, runner_with, snapshot_from
 
 from app.collectors.fixture import FixtureProber
 from app.collectors.parsers import PingOutcome
@@ -21,6 +20,7 @@ from app.discovery import (
     eligible_subnets,
     validate_discovery_request,
 )
+from conftest import WIRED_VPN, runner_with, snapshot_from
 
 # --- validation --------------------------------------------------------------------------
 

@@ -34,7 +34,9 @@ DeviceSource = Literal["arp", "ndp", "icmp"]
 
 
 class ApiModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    # Serialized responses always include every field, so the serialization schema (used to
+    # generate the TypeScript types) marks fields with defaults as required too.
+    model_config = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
 
 
 # --------------------------------------------------------------------------------------

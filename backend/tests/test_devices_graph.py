@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from conftest import runner_with, snapshot_from
-
 from app.devices import DeviceStore
 from app.graph import MAX_DEVICES_PER_INTERFACE, build_graph
 from app.models import DiscoveryProbeResult
+from conftest import runner_with, snapshot_from
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 

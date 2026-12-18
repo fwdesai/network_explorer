@@ -4,7 +4,6 @@ version = "0.1.0"
 description = "Local macOS network observability dashboard (backend)"
 requires-python = ">=3.11"
 readme = "../README.md"
-license = { text = "MIT" }
 # Exact, tested pins live in requirements.txt / requirements-dev.txt.
 dependencies = [
   "fastapi>=0.168",
@@ -23,20 +22,3 @@ markers = [
   "macos: runs real macOS system commands (read-only); skipped on other platforms",
 ]
 filterwarnings = ["error::DeprecationWarning:app.*"]
-
-[tool.ruff]
-line-length = 120
-target-version = "py311"
-
-[tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "RUF"]
-ignore = [
-  "E501",   # long strings; the formatter enforces line length for code
-  "S101",   # assert is fine in tests
-  "S603",   # subprocess without shell: commands are allowlisted absolute paths
-  "RUF001", # ambiguous unicode characters in strings (ellipsis in UI messages)
-  "RUF012",
-]
-
-[tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S", "B011"]

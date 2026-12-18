@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from conftest import WIRED_VPN, fixture_text, runner_with, snapshot_from
-
 from app.collectors import parsers
 from app.snapshot import classify_interface
+from conftest import WIRED_VPN, fixture_text, runner_with, snapshot_from
 
 DEFAULT6_EN0 = """   route to: default
 destination: default

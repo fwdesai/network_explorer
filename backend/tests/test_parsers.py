@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from conftest import fixture_text
 
 from app.collectors import parsers as p
+from conftest import fixture_text
 
 # --- helpers -----------------------------------------------------------------------------
 
